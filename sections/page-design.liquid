@@ -1,4 +1,11 @@
 {%- liquid
+  assign want_handle = 'design'
+  if section.settings.tool == 'try'
+    assign want_handle = 'try-it-on'
+  endif
+-%}
+{%- if template.suffix != blank or page.handle == want_handle -%}
+{%- liquid
   assign is_try = false
   if section.settings.tool == 'try'
     assign is_try = true
@@ -52,6 +59,7 @@
   </div>
 </section>
 
+{%- endif -%}
 {% schema %}
 {
   "name": "Design tool",

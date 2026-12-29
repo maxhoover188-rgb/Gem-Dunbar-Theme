@@ -1,3 +1,4 @@
+{%- if template.suffix != blank or page.handle == 'find-a-jeweler' -%}
 <section class="page-top" data-jeweler-page data-show-unconfirmed="{{ settings.show_unconfirmed }}">
   <div class="wrap">
     <h1 class="h-page">Find a Jeweler</h1>
@@ -30,6 +31,7 @@
 </section>
 <script src="{{ 'jewelers.js' | asset_url }}" defer></script>
 
+{%- endif -%}
 {% schema %}
 { "name": "Find a Jeweler", "settings": [] }
 {% endschema %}

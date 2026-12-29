@@ -1,4 +1,10 @@
 {
-  "sections": { "main": { "type": "main-page", "settings": {} } },
-  "order": ["main"]
+  "sections": {
+    "main": { "type": "main-page", "settings": {} },
+    "studio": { "type": "page-design", "settings": { "tool": "studio" } },
+    "try": { "type": "page-design", "settings": { "tool": "try" } },
+    "jeweler": { "type": "page-jeweler", "settings": {} },
+    "work": { "type": "page-work", "settings": {} }
+  },
+  "order": ["main", "studio", "try", "jeweler", "work"]
 }

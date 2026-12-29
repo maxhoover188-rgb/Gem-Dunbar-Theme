@@ -1,3 +1,4 @@
+{%- if template.suffix != blank or page.handle == 'work-with-us' -%}
 <section class="page-top">
   <div class="wrap">
     <h1 class="h-page">Bring us your stones</h1>
@@ -36,6 +37,7 @@
   </div></div>
 </section>
 
+{%- endif -%}
 {% schema %}
 { "name": "Work With Us", "settings": [] }
 {% endschema %}

@@ -1,3 +1,5 @@
+{%- assign routed = 'design,try-it-on,find-a-jeweler,work-with-us' | split: ',' -%}
+{%- unless template.suffix == blank and routed contains page.handle -%}{%- if true -%}
 <section class="page-top">
   <div class="wrap">
     <h1 class="h-page">{{ page.title }}</h1>
@@ -6,6 +8,7 @@
 </section>
 <div style="height:80px"></div>
 
+{%- endif -%}{%- endunless -%}
 {% schema %}
 { "name": "Page", "settings": [] }
 {% endschema %}
