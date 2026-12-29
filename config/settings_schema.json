@@ -1,0 +1,50 @@
+[
+  {
+    "name": "theme_info",
+    "theme_name": "The Gem Dunbar",
+    "theme_version": "0.1.0",
+    "theme_author": "The Gem Dunbar",
+    "theme_documentation_url": "https://www.shopify.com",
+    "theme_support_url": "https://www.shopify.com"
+  },
+  {
+    "name": "The drop",
+    "settings": [
+      { "type": "text", "id": "drop_opens", "label": "Drop opens", "default": "2027-01-31T10:00:00-08:00", "info": "Date and time in this format: 2027-01-31T10:00:00-08:00 (-08:00 is Pacific time). Before this, drop stones can be viewed but not bought." },
+      { "type": "text", "id": "drop_name", "label": "Drop name", "default": "The January drop" },
+      { "type": "text", "id": "drop_lot", "label": "Lot line", "default": "LOT 01 — JANUARY 2027" },
+      { "type": "collection", "id": "drop_collection", "label": "This month's drop collection" },
+      { "type": "collection", "id": "tray_collection", "label": "The Tray collection" },
+      { "type": "number", "id": "leftover_days", "label": "Days the drop stays open before leftovers move to The Tray", "default": 2 }
+    ]
+  },
+  {
+    "name": "Lab reports and shipping",
+    "settings": [
+      { "type": "product", "id": "gia_product", "label": "GIA lab report product", "info": "A product with one variant per size tier, in this order: Under 2 ct, 2 to 4 ct, 4 to 10 ct, 10 to 20 ct." },
+      { "type": "text", "id": "report_wait", "label": "Extra time a report adds", "default": "about 2 to 3 weeks" },
+      { "type": "number", "id": "ship_rate", "label": "Shipping rate shown in the bag ($)", "default": 12, "info": "Set the real rate in Settings → Shipping and delivery. This number is only for the bag's wording." },
+      { "type": "number", "id": "free_ship_over", "label": "Free shipping over ($)", "default": 300 },
+      { "type": "number", "id": "signature_over", "label": "Signature required over ($)", "default": 500 }
+    ]
+  },
+  {
+    "name": "Design tools",
+    "settings": [
+      { "type": "url", "id": "studio_url", "label": "The Studio link", "info": "Leave empty until The Studio is live on the store. Buttons then say Coming soon." },
+      { "type": "url", "id": "tryon_url", "label": "Try it on link" }
+    ]
+  },
+  {
+    "name": "Find a Jeweler",
+    "settings": [
+      { "type": "checkbox", "id": "show_unconfirmed", "label": "Show jewelers who haven't confirmed yet", "default": true, "info": "Turn this off before the store opens to the public. Only jewelers who agreed to be listed will show." }
+    ]
+  },
+  {
+    "name": "Social",
+    "settings": [
+      { "type": "text", "id": "instagram", "label": "Instagram handle", "default": "teaganleyanna" }
+    ]
+  }
+]

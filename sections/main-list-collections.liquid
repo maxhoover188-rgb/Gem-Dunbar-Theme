@@ -1,0 +1,12 @@
+<section class="page-top"><div class="wrap">
+  <h1 class="h-page">Shop</h1>
+  <div class="split" style="margin-top:32px">
+    {%- for c in collections -%}
+      <div><h2 class="h-small"><a href="{{ c.url }}" style="text-decoration:none">{{ c.title }}</a></h2><p>{{ c.products_count }} {{ c.products_count | pluralize: 'stone', 'stones' }}</p></div>
+    {%- endfor -%}
+  </div>
+</div></section>
+<div style="height:80px"></div>
+{% schema %}
+{ "name": "Collections", "settings": [] }
+{% endschema %}

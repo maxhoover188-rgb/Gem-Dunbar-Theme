@@ -1,0 +1,41 @@
+<section class="page-top">
+  <div class="wrap">
+    <h1 class="h-page">Bring us your stones</h1>
+    <p class="lede" style="margin:18px 0 48px">We're always looking for dealers, cutters and collectors with something special. There are four ways in.</p>
+    <div class="split" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div><h2 class="h-small">Take a month</h2><p>A whole monthly drop built from your stones, picked together with Teagan.</p></div>
+      <div><h2 class="h-small">Send a single batch</h2><p>One parcel with a story, released together as its own drop.</p></div>
+      <div><h2 class="h-small">Add to The Tray</h2><p>A few standout pieces that join our standing collection between drops.</p></div>
+      <div><h2 class="h-small">Set stones for our customers</h2><p>Do custom work with stones people bring you? Get listed on Find a Jeweler for free.</p></div>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="wrap"><div style="max-width:720px">
+    {%- form 'contact', id: 'work-with-us' -%}
+      {%- if form.posted_successfully? -%}
+        <h2 class="h-section">Got it, thank you</h2>
+        <p class="lede" style="margin-top:12px">We'll take a look and write back by email.</p>
+      {%- else -%}
+        <h2 class="h-section" style="margin-bottom:20px">Tell us what you have</h2>
+        {%- if form.errors -%}<p role="alert">{{ form.errors | default_errors }}</p>{%- endif -%}
+        <div class="row">
+          <div class="field"><label for="ww-name">Your name</label><input id="ww-name" name="contact[name]" autocomplete="name" required></div>
+          <div class="field"><label for="ww-email">Email</label><input id="ww-email" type="email" name="contact[email]" autocomplete="email" required></div>
+        </div>
+        <div class="field" style="margin-top:14px">
+          <label for="ww-fit">What fits best?</label>
+          <select id="ww-fit" name="contact[What fits best]">
+            <option>Take a month</option><option>Send a single batch</option><option>Add to The Tray</option><option>Set stones for customers</option><option>Not sure yet</option>
+          </select>
+        </div>
+        <div class="field" style="margin-top:14px"><label for="ww-body">About your stones or your work</label><textarea id="ww-body" name="contact[body]" required></textarea></div>
+        <button class="btn" type="submit" style="margin-top:18px">Send it over</button>
+      {%- endif -%}
+    {%- endform -%}
+  </div></div>
+</section>
+
+{% schema %}
+{ "name": "Work With Us", "settings": [] }
+{% endschema %}

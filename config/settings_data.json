@@ -1,0 +1,15 @@
+{
+  "current": {
+    "drop_opens": "2027-01-31T10:00:00-08:00",
+    "drop_name": "The January drop",
+    "drop_lot": "LOT 01 — JANUARY 2027",
+    "leftover_days": 2,
+    "report_wait": "about 2 to 3 weeks",
+    "ship_rate": 12,
+    "free_ship_over": 300,
+    "signature_over": 500,
+    "show_unconfirmed": true,
+    "instagram": "teaganleyanna"
+  },
+  "presets": {}
+}

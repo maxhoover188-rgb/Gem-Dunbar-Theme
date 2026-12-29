@@ -1,0 +1,21 @@
+{%- comment -%}
+  Email signup that saves the shopper as a customer who agreed to marketing email, with a tag so you can find the list.
+  Pass tag (for example 'notify-drop' or 'wish'), button, and optional form_id and wish (what they're looking for).
+{%- endcomment -%}
+{%- form 'customer', id: form_id -%}
+  {%- if form.posted_successfully? -%}
+    <p role="status" style="margin:0;font-size:19px">{{ done | default: "You're on the list. We'll write the moment it opens." }}</p>
+  {%- else -%}
+    <input type="hidden" name="contact[tags]" value="{{ tag }}{% if wish != blank %}, wish: {{ wish | escape }}{% endif %}">
+    <input type="hidden" name="contact[accepts_marketing]" value="true">
+    {%- if form.errors -%}<p role="alert" style="margin:0 0 10px">{{ form.errors | default_errors }}</p>{%- endif -%}
+    <div class="row">
+      <div class="field">
+        <label for="{{ form_id }}-email">Email</label>
+        <input id="{{ form_id }}-email" type="email" name="contact[email]" autocomplete="email" required>
+      </div>
+      <button class="btn" type="submit">{{ button | default: 'Notify me' }}</button>
+    </div>
+    {%- if fine != blank -%}<p class="note" style="margin:10px 0 0">{{ fine }}</p>{%- endif -%}
+  {%- endif -%}
+{%- endform -%}

@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gift card · {{ shop.name }}</title>{{ 'theme.css' | asset_url | stylesheet_tag }}</head>
+<body><main class="wrap" style="padding:80px 24px">
+  <p class="logo">THE GEM DUNBAR</p>
+  <h1 class="h-page" style="margin-top:32px">{{ gift_card.balance | money }}</h1>
+  <p class="lede">Your gift card code: <strong style="font-family:var(--mono)">{{ gift_card.code | format_code }}</strong></p>
+  {%- if gift_card.expired -%}<p>This gift card has expired.</p>{%- endif -%}
+  <a class="btn" href="{{ shop.url }}">Shop the stones</a>
+</main></body></html>

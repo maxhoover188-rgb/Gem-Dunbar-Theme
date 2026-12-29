@@ -1,0 +1,76 @@
+{%- comment -%}
+  One gem-paper card. Pass product. Reads the stone's details from metafields in the "custom" namespace.
+{%- endcomment -%}
+{%- liquid
+  # Is this stone in this month's drop, and is the drop still closed? The browser checks the clock again, so a cached page unlocks on time.
+  assign in_drop = false
+  if settings.drop_collection != blank
+    for c in product.collections
+      if c.handle == settings.drop_collection.handle
+        assign in_drop = true
+      endif
+    endfor
+  endif
+  assign drop_locked = false
+  assign drop_short = settings.drop_opens | date: '%b %-d'
+  if in_drop and settings.drop_opens != blank
+    assign now_s = 'now' | date: '%s' | plus: 0
+    assign open_s = settings.drop_opens | date: '%s' | plus: 0
+    if now_s < open_s
+      assign drop_locked = true
+    endif
+  endif
+  assign m = product.metafields.custom
+  assign no = m.stone_number.value | default: m.stone_number
+  assign variant = product.selected_or_first_available_variant
+  assign in_bag = false
+  for item in cart.items
+    if item.product_id == product.id
+      assign in_bag = true
+    endif
+  endfor
+  assign type_name = product.type | default: 'Other'
+-%}
+<article class="card{% unless product.available %} is-sold{% endunless %}"
+  data-card
+  data-price="{{ product.price | divided_by: 100.0 }}"
+  data-type="{{ type_name | escape }}"
+  data-no="{{ no }}">
+  <a class="paper" href="{{ product.url }}" aria-label="{{ product.title | escape }}, stone number {{ no }}">
+    {%- if no != blank -%}<span class="paper__no" aria-hidden="true">#{{ no }}</span>{%- endif -%}
+    <span class="paper__img">
+      {%- if product.featured_image -%}
+        {{ product.featured_image | image_url: width: 600 | image_tag: loading: 'lazy', alt: product.featured_image.alt | default: product.title, sizes: '(max-width: 600px) 45vw, 220px' }}
+      {%- endif -%}
+    </span>
+    {%- if m.size_mm != blank -%}<span class="paper__mm">{{ m.size_mm | upcase }} MM</span>{%- endif -%}
+    {%- unless product.available -%}<span class="stamp">SOLD</span>{%- endunless -%}
+  </a>
+  <div class="card__top">
+    <a href="{{ product.url }}">{{ product.title }}</a>
+    <span>{{ product.price | money_without_trailing_zeros }}</span>
+  </div>
+  <div class="card__meta">{% if m.carat != blank %}{{ m.carat }} CT{% endif %}{% if no != blank %} · NO. {{ no }}{% endif %}</div>
+  <a class="link" href="{{ product.url }}" style="font-size:15px">See details</a>
+  {%- if product.available -%}
+    {%- if in_bag -%}
+      <a class="btn btn--ghost" href="{{ routes.cart_url }}">In your bag</a>
+    {%- else -%}
+      <form method="post" action="{{ routes.cart_add_url }}" data-add>
+        <input type="hidden" name="id" value="{{ variant.id }}">
+        <input type="hidden" name="quantity" value="1">
+        <button class="btn btn--block{% if drop_locked %} is-locked{% endif %}" type="submit"
+          {% if in_drop %}data-drop-lock data-open-label="Add to bag"{% endif %}
+          {% if drop_locked %}disabled{% endif %}>
+          {%- if drop_locked -%}Opens {{ drop_short }}{%- else -%}Add to bag{%- endif -%}
+        </button>
+      </form>
+    {%- endif -%}
+  {%- else -%}
+    {%- if in_drop and settings.tray_collection != blank -%}
+      <a class="btn btn--ghost" href="{{ settings.tray_collection.url }}?type={{ type_name | url_encode }}">Similar in The Tray</a>
+    {%- else -%}
+      <button class="btn btn--block" type="button" disabled>Sold</button>
+    {%- endif -%}
+  {%- endif -%}
+</article>

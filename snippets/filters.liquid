@@ -1,0 +1,32 @@
+{%- comment -%}
+  Budget slider, typed budget, Filter by stone and price sort. Works on the cards in the grid right after it.
+  The stone list is built in the browser from the cards on the page. Pass here_title and away_title.
+{%- endcomment -%}
+<div class="filters" data-filters>
+  <div class="budget">
+    <label for="budget-{{ id }}" style="font-weight:600">My budget</label>
+    <input id="budget-{{ id }}" type="range" min="50" max="1050" step="25" value="1050" data-budget aria-describedby="budget-out-{{ id }}">
+    <output id="budget-out-{{ id }}" data-budget-out style="min-width:110px">Any budget</output>
+    <span class="budget__own">
+      <label for="budget-own-{{ id }}" class="muted" style="font-size:15px">Or type your own</label>
+      <input id="budget-own-{{ id }}" type="number" inputmode="numeric" min="1" placeholder="$" data-budget-own>
+    </span>
+    <span class="note" data-count aria-live="polite"></span>
+  </div>
+  <div class="picker" data-picker>
+    <button class="picker__btn" type="button" aria-expanded="false" data-picker-btn>Filter by stone ▾</button>
+    <div class="picker__panel" role="dialog" aria-label="Filter by stone" hidden data-picker-panel>
+      <p class="ledger" style="margin:0">{{ here_title }}</p>
+      <div class="picker__list" data-here></div>
+      <p class="ledger" style="margin:0">{{ away_title }}</p>
+      <p class="note" style="margin:4px 0 0">Pick one and we can tell you when we have it.</p>
+      <div class="picker__list" data-away></div>
+      <div class="row" style="justify-content:space-between">
+        <button class="link-btn" type="button" data-clear>Clear</button>
+        <button class="btn" type="button" data-picker-done style="min-height:44px">Show stones</button>
+      </div>
+    </div>
+  </div>
+  <button class="link-btn" type="button" data-sort aria-pressed="false" style="color:var(--ink)">Show lowest price first</button>
+</div>
+<div class="tags" data-tags></div>

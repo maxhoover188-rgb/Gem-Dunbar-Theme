@@ -1,0 +1,84 @@
+{%- liquid
+  assign stones_total = 0
+  assign reports_total = 0
+  assign report_count = 0
+  assign has_drop = false
+  for item in cart.items
+    if settings.gia_product != blank and item.product_id == settings.gia_product.id
+      assign reports_total = reports_total | plus: item.final_line_price
+      assign report_count = report_count | plus: item.quantity
+    else
+      assign stones_total = stones_total | plus: item.final_line_price
+      if settings.drop_collection != blank
+        for c in item.product.collections
+          if c.handle == settings.drop_collection.handle
+            assign has_drop = true
+          endif
+        endfor
+      endif
+    endif
+  endfor
+  assign free_cents = settings.free_ship_over | times: 100
+  assign sig_cents = settings.signature_over | times: 100
+  assign short_cents = free_cents | minus: stones_total
+-%}
+<div class="wrap">
+  <div class="page-top"><h1 class="h-page">My Bag</h1></div>
+
+  {%- if cart.item_count == 0 -%}
+    <div style="padding:0 0 96px">
+      <p class="lede" style="margin:0 0 24px">Nothing in your bag yet. Stones you pick will land here, ready to check out.</p>
+      <a class="btn" href="{% if settings.tray_collection != blank %}{{ settings.tray_collection.url }}{% else %}{{ routes.root_url }}{% endif %}">Browse The Tray</a>
+    </div>
+  {%- else -%}
+    <form class="bag" action="{{ routes.cart_url }}" method="post" novalidate>
+      <div>
+        <p class="muted" style="margin:0 0 12px">Everything you've picked so far.</p>
+        {%- if has_drop -%}<p class="callout" style="margin:0 0 16px">Drop stones aren't held in your bag. The first person to check out gets the stone.</p>{%- endif -%}
+        {%- for item in cart.items -%}
+          {%- assign im = item.product.metafields.custom -%}
+          <div class="line">
+            <a class="paper" href="{{ item.url }}" aria-hidden="true" tabindex="-1">
+              {%- if im.stone_number != blank -%}<span class="paper__no">#{{ im.stone_number }}</span>{%- endif -%}
+              <span class="paper__img">{%- if item.image -%}{{ item.image | image_url: width: 240 | image_tag: alt: '' }}{%- endif -%}</span>
+            </a>
+            <div>
+              <a href="{{ item.url }}" style="font-weight:600;text-decoration:none">{{ item.product.title }}</a>
+              {%- if item.product.id == settings.gia_product.id -%}
+                <div class="card__meta">{{ item.variant.title }}{% if item.quantity > 1 %} × {{ item.quantity }}{% endif %}</div>
+              {%- else -%}
+                <div class="card__meta">{% if im.stone_number != blank %}#{{ im.stone_number }}{% endif %}{% if im.carat != blank %} · {{ im.carat }} ct{% endif %}</div>
+              {%- endif -%}
+              {%- for p in item.properties -%}{%- unless p.last == blank or p.first contains '_' -%}<div class="note">{{ p.first }}: {{ p.last }}</div>{%- endunless -%}{%- endfor -%}
+              <a class="link" href="{{ item.url_to_remove }}" style="font-size:14px">Remove</a>
+            </div>
+            <div>{{ item.final_line_price | money }}</div>
+          </div>
+        {%- endfor -%}
+        <p style="margin:28px 0 0">Getting these set? <a class="link" href="/pages/find-a-jeweler">Find a jeweler near you</a></p>
+      </div>
+
+      <div class="summary">
+        <dl>
+          <dt>Stones</dt><dd>{{ stones_total | money }}</dd>
+          {%- if report_count > 0 -%}<dt>Lab reports ({{ report_count }} {{ report_count | pluralize: 'stone', 'stones' }})</dt><dd>{{ reports_total | money }}</dd>{%- endif -%}
+          {%- if cart.total_discount > 0 -%}<dt>Savings</dt><dd>−{{ cart.total_discount | money }}</dd>{%- endif -%}
+          <dt>Insured shipping, USPS</dt><dd>{% if stones_total >= free_cents %}Free{% else %}{{ settings.ship_rate | times: 100 | money_without_trailing_zeros }}{% endif %}</dd>
+          <dt>Tax</dt><dd>At checkout</dd>
+          <dt class="total">Total</dt><dd class="total">{{ cart.total_price | money }}{% if stones_total < free_cents %} + shipping{% endif %}</dd>
+        </dl>
+        <p class="note" style="margin:14px 0 0">
+          {%- if stones_total < free_cents -%}Add {{ short_cents | money_without_trailing_zeros }} more for free shipping. {% endif -%}
+          Insured for what you paid, with tracking emailed when it ships.
+          {%- if stones_total >= sig_cents %} Signature required on delivery, so it never sits on a porch.{% endif -%}
+        </p>
+        {%- if report_count > 0 -%}<p class="callout" style="margin:14px 0 0">Ships together in {{ settings.report_wait }}, when your GIA report is back.</p>{%- endif -%}
+        <button class="btn btn--block" type="submit" name="checkout" style="margin-top:20px">Check out</button>
+      </div>
+    </form>
+  {%- endif -%}
+</div>
+
+{% schema %}
+{ "name": "Bag", "settings": [] }
+{% endschema %}

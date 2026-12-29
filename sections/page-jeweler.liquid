@@ -1,0 +1,35 @@
+<section class="page-top" data-jeweler-page data-show-unconfirmed="{{ settings.show_unconfirmed }}">
+  <div class="wrap">
+    <h1 class="h-page">Find a Jeweler</h1>
+    <p class="lede" style="margin:18px 0 28px">You found the stone. Now find someone to set it. Enter your zip code to see independent jewelers who do custom work with stones people bring them.</p>
+    <form class="row" style="max-width:640px" data-zip-form>
+      <div class="field"><label for="zip">Your zip code</label><input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5"></div>
+      <button class="btn" type="submit">Find a jeweler</button>
+    </form>
+    <div class="row" style="max-width:640px;margin-top:16px">
+      <div class="field"><label for="state">Or browse a state</label><select id="state" data-state><option value="">Choose a state</option></select></div>
+    </div>
+  </div>
+</section>
+<section style="padding:24px 0 80px">
+  <div class="wrap">
+    <p role="alert" hidden data-zip-bad>We couldn't find that zip code. It should be five numbers, like 90012.</p>
+    <div hidden data-results>
+      <h2 class="h-section" data-results-title></h2>
+      <p class="muted" style="margin:10px 0 0" data-results-line></p>
+      <p class="pending" hidden data-draft style="margin:12px 0 0">Draft only: the jewelers marked "Not confirmed yet" haven't agreed to be listed. Don't open the store to the public until they have, or turn them off in the theme settings.</p>
+      <div class="jewelers" style="margin-top:24px" data-list></div>
+      <p class="note" style="margin-top:20px;max-width:700px">Listings are free, and no one pays to be here. Before you send or drop off a stone, ask whether they'll set one bought elsewhere, what it costs, and who covers it if it's damaged.</p>
+    </div>
+    <div style="margin-top:56px;padding-top:24px;border-top:1px solid var(--ink);max-width:640px">
+      <h2 class="h-small">Do you set customers' stones?</h2>
+      <p style="margin:8px 0 16px;color:var(--brown)">Get listed for free. There are no referral fees, and customers contact you directly.</p>
+      <a class="btn btn--ghost" href="/pages/work-with-us">Get listed</a>
+    </div>
+  </div>
+</section>
+<script src="{{ 'jewelers.js' | asset_url }}" defer></script>
+
+{% schema %}
+{ "name": "Find a Jeweler", "settings": [] }
+{% endschema %}

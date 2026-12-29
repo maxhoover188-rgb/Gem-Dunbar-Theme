@@ -1,0 +1,27 @@
+<footer class="site-footer">
+  <div class="wrap site-footer__in">
+    <a class="logo" href="{{ routes.root_url }}">THE GEM DUNBAR</a>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="{% if settings.drop_collection != blank %}{{ settings.drop_collection.url }}{% else %}/collections/all{% endif %}">Shop</a>
+      <a href="/pages/design">The Studio</a>
+      <a href="/pages/try-it-on">Try it on</a>
+      <a href="/pages/find-a-jeweler">Find a Jeweler</a>
+      <a href="/pages/drop-dates">Drop dates</a>
+      <a href="/pages/track-your-order">Track your order</a>
+      <a href="/pages/work-with-us">Work With Us</a>
+      <a href="/pages/about">About</a>
+      {%- for policy in shop.policies -%}
+        {%- if policy.title contains 'Refund' or policy.title contains 'Shipping' or policy.title contains 'Privacy' or policy.title contains 'Terms' -%}
+          <a href="{{ policy.url }}">{{ policy.title }}</a>
+        {%- endif -%}
+      {%- endfor -%}
+      {%- if settings.instagram != blank -%}
+        <a href="https://instagram.com/{{ settings.instagram }}" rel="noopener">@{{ settings.instagram }}</a>
+      {%- endif -%}
+    </nav>
+  </div>
+</footer>
+
+{% schema %}
+{ "name": "Footer", "settings": [] }
+{% endschema %}

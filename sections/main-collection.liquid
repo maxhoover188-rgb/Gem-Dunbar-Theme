@@ -1,0 +1,46 @@
+{%- liquid
+  assign is_tray = false
+  if settings.tray_collection != blank and collection.handle == settings.tray_collection.handle
+    assign is_tray = true
+  endif
+  assign is_drop = false
+  if settings.drop_collection != blank and collection.handle == settings.drop_collection.handle
+    assign is_drop = true
+  endif
+-%}
+<section class="page-top">
+  <div class="wrap">
+    {%- if is_tray -%}{%- render 'shop-switch', current: 'tray' -%}{%- elsif is_drop -%}{%- render 'shop-switch', current: 'drop' -%}{%- endif -%}
+    <h1 class="h-page" style="margin-top:40px">{{ collection.title }}</h1>
+    {%- if collection.description != blank -%}
+      <div class="lede" style="margin-top:18px">{{ collection.description }}</div>
+    {%- elsif is_tray -%}
+      <p class="lede" style="margin:18px 0 0">A standing collection of stones we went looking for and chose one at a time. Added to whenever we find one worth keeping.</p>
+    {%- endif -%}
+  </div>
+</section>
+
+<section style="padding-bottom:80px">
+  <div class="wrap">
+    {%- render 'filters', id: 'col', here_title: 'On The Tray now', away_title: 'Not on The Tray right now' -%}
+    <div class="grid" data-grid>
+      {%- paginate collection.products by 250 -%}
+        {%- for product in collection.products -%}{%- render 'stone-card', product: product -%}{%- endfor -%}
+      {%- endpaginate -%}
+    </div>
+
+    <div data-wish hidden style="margin-top:48px;padding:32px;background:var(--card);border:1px solid var(--ink);display:grid;gap:20px">
+      <div>
+        <h2 class="h-section" data-wish-title>Tell me when you find one</h2>
+        <p style="margin:10px 0 0;color:var(--brown);max-width:520px" data-wish-body></p>
+      </div>
+      <div style="max-width:520px">
+        {%- render 'signup', tag: 'wish', form_id: 'wish', button: 'Tell me', done: "You're on the list. We'll email you when we find one.", fine: 'We only email you about this search.' -%}
+      </div>
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{ "name": "Collection", "settings": [] }
+{% endschema %}

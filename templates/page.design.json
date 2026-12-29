@@ -1,0 +1,4 @@
+{
+  "sections": { "main": { "type": "page-design", "settings": { "tool": "studio" } } },
+  "order": ["main"]
+}

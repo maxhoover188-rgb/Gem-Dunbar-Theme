@@ -1,0 +1,11 @@
+{%- comment -%} The square switch under the menu: This month's drop / The Tray. Pass current: 'drop' or 'tray'. {%- endcomment -%}
+<div class="subbar">
+  <nav class="switch" aria-label="Shop">
+    <a href="{{ routes.root_url }}"{% if current == 'drop' %} aria-current="page"{% endif %}>This month's drop</a>
+    <a href="{% if settings.tray_collection != blank %}{{ settings.tray_collection.url }}{% else %}/collections/the-tray{% endif %}"{% if current == 'tray' %} aria-current="page"{% endif %}>The Tray</a>
+  </nav>
+  <p style="margin:0;font-size:15px" data-next-drop>
+    <a class="link" href="/pages/drop-dates" style="color:var(--ink)">Next drop {{ settings.drop_opens | date: '%b %-d' }}</a>
+    · <a class="link" href="/pages/drop-dates" style="color:var(--ink)">All drop dates</a>
+  </p>
+</div>

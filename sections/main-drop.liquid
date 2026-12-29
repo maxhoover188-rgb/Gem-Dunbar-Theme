@@ -1,0 +1,160 @@
+{%- liquid
+  assign drop = settings.drop_collection
+  assign tray = settings.tray_collection
+  assign featured = section.settings.featured
+  if featured == blank and drop != blank
+    assign featured = drop.products.first
+  endif
+  assign drop_label = settings.drop_opens | date: '%A, %B %-d at %-l:%M %p'
+-%}
+<section class="hero" data-drop-page data-opens="{{ settings.drop_opens }}" data-leftover-days="{{ settings.leftover_days }}">
+  <div class="wrap">
+    {%- render 'shop-switch', current: 'drop' -%}
+    <div class="hero__lot ledger">
+      <span>{{ settings.drop_lot }}</span>
+      {%- if drop != blank -%}<span>{{ drop.products_count }} {{ drop.products_count | pluralize: 'stone', 'stones' }} · one of each</span>{%- endif -%}
+      <span>Opens {{ drop_label }} PT</span>
+    </div>
+    <div class="hero__grid">
+      <div>
+        <p class="ledger" style="margin:0 0 18px">{{ settings.drop_name | upcase }}</p>
+        <h1 class="h-hero">{{ section.settings.heading }}</h1>
+
+        <div data-phase="before">
+          <p class="hero__line">Every stone in the drop is up now, so take your time looking. Buying opens {{ drop_label }} PT.</p>
+          <div class="hero__actions">
+            <div class="countdown" role="timer" aria-label="Time until the drop opens" data-countdown>
+              <div><strong data-cd="d">--</strong><span>Days</span></div>
+              <div><strong data-cd="h">--</strong><span>Hrs</span></div>
+              <div><strong data-cd="m">--</strong><span>Min</span></div>
+            </div>
+            <button class="btn" type="button" aria-expanded="false" aria-controls="notify-panel" data-notify-toggle>Notify me</button>
+          </div>
+          <div id="notify-panel" hidden style="margin-top:20px;max-width:520px;padding:22px;background:rgba(255,255,255,0.75);border:1px solid var(--ink)">
+            <p style="margin:0 0 14px">We'll let you know the moment the drop opens. Nothing else.</p>
+            {%- render 'signup', tag: 'notify-drop', form_id: 'notify-hero', button: 'Notify me' -%}
+          </div>
+        </div>
+
+        <div data-phase="live" hidden>
+          <p class="hero__line">It's live now. First come, first served: a stone is yours once you check out, not when it's in your bag.</p>
+          <a class="btn" href="#drop-grid">Shop the drop</a>
+        </div>
+
+        <div data-phase="ended" hidden>
+          <p class="hero__line">This drop has ended. Whatever didn't sell has moved to The Tray, open to everyone.</p>
+          <a class="btn" href="{% if tray != blank %}{{ tray.url }}{% else %}#{% endif %}">Shop what's left</a>
+        </div>
+      </div>
+
+      {%- if featured != blank -%}
+        {%- assign fm = featured.metafields.custom -%}
+        <a href="{{ featured.url }}" style="display:block;text-decoration:none;background:var(--card);border:1px solid var(--ink);padding:24px">
+          <span style="font-family:var(--hand);font-size:44px;line-height:1;color:var(--rust)">#{{ fm.stone_number }}</span>
+          <span style="display:block;aspect-ratio:1/0.8;margin:10px 0 16px">
+            {%- if featured.featured_image -%}{{ featured.featured_image | image_url: width: 800 | image_tag: style: 'width:100%;height:100%;object-fit:contain', alt: featured.title }}{%- endif -%}
+          </span>
+          <svg viewBox="0 0 240 24" width="100%" height="24" aria-hidden="true" style="display:block">
+            <line x1="0" y1="2" x2="240" y2="2" stroke="#2B1F1B"/>
+            {%- for i in (0..10) -%}{%- assign x = i | times: 24 -%}<line x1="{{ x }}" y1="2" x2="{{ x }}" y2="{% if i == 0 or i == 5 or i == 10 %}14{% else %}9{% endif %}" stroke="#2B1F1B"/>{%- endfor -%}
+          </svg>
+          <span class="ledger" style="display:flex;justify-content:space-between"><span>0</span><span>10 mm</span></span>
+          {%- if fm.note != blank -%}<span class="stone-note" style="display:block">{{ fm.note }}</span>{%- endif -%}
+          <span class="ledger" style="display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)">
+            <span>{{ featured.title }}{% if fm.carat != blank %} · {{ fm.carat }} ct{% endif %}</span>
+            <span>{{ featured.price | money_without_trailing_zeros }}</span>
+          </span>
+        </a>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+
+{%- if tray != blank and tray.products_count > 0 -%}
+<section class="section--tight" data-phase="before">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <h2 class="h-section">While you wait, see The Tray</h2>
+        <p class="muted" style="margin:10px 0 0;max-width:460px">Stones we went looking for and chose one at a time, open between drops.</p>
+      </div>
+      <a class="btn" href="{{ tray.url }}">Browse The Tray</a>
+    </div>
+    <div class="grid">
+      {%- for product in tray.products limit: 5 -%}{%- render 'stone-card', product: product -%}{%- endfor -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}
+
+<section class="section" id="drop-grid" data-phase="before live">
+  <div class="wrap">
+    <div class="section-head" style="margin-bottom:0">
+      <h2 class="h-section">Every stone in the drop</h2>
+      <p class="muted" style="margin:0" data-phase="before">Look all you like. Buying opens {{ settings.drop_opens | date: '%b %-d' }}.</p>
+    </div>
+    {%- if drop != blank -%}
+      {%- render 'filters', id: 'drop', here_title: 'In this drop', away_title: 'Not in this drop' -%}
+      <div class="grid" data-grid>
+        {%- paginate drop.products by 250 -%}
+          {%- for product in drop.products -%}{%- render 'stone-card', product: product -%}{%- endfor -%}
+        {%- endpaginate -%}
+      </div>
+      <div class="empty" hidden data-empty>
+        <p style="margin:0 0 10px;font-size:19px">No stones in this drop match.</p>
+        <button class="link-btn" type="button" data-clear>Clear filters</button>
+      </div>
+    {%- else -%}
+      <p class="note" style="margin-top:24px">Pick this month's drop collection in the theme settings, under The drop.</p>
+    {%- endif -%}
+  </div>
+</section>
+
+{%- if tray != blank and tray.products_count > 0 -%}
+<section class="section--tight" data-phase="live" hidden>
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <h2 class="h-section">More on The Tray</h2>
+        <p class="muted" style="margin:10px 0 0;max-width:460px">Stones we chose between drops, open to buy right now. They aren't part of the rush.</p>
+      </div>
+      <a class="btn" href="{{ tray.url }}">Browse The Tray</a>
+    </div>
+    <div class="grid">
+      {%- for product in tray.products limit: 5 -%}{%- render 'stone-card', product: product -%}{%- endfor -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}
+
+<section class="section">
+  <div class="wrap">
+    <h2 class="h-section" style="margin-bottom:32px">How a drop works</h2>
+    <div class="split">
+      <div><h3 class="h-small">Watch the teasers</h3><p>Stones go up on <a class="link" href="https://instagram.com/{{ settings.instagram }}">@{{ settings.instagram }}</a> before the drop. Each one gets a number.</p></div>
+      <div><h3 class="h-small">Get a reminder</h3><p>Leave your email and we'll write before the drop. It opens to everyone at the same time.</p></div>
+      <div><h3 class="h-small">Claim your number</h3><p>First come, first served: a stone is yours once you check out, not when it's in your bag. One shipping rate, however many you pick.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="dark" data-phase="before">
+  <div class="wrap join">
+    <h2 class="h-page">Don't miss {{ settings.drop_name | replace: 'The ', 'the ' }}</h2>
+    <div>
+      <p style="margin:0 0 18px;font-size:19px">Get on the list and we'll write before the drop opens. Everyone gets in at the same time.</p>
+      {%- render 'signup', tag: 'notify-drop', form_id: 'notify-join', button: 'Notify me' -%}
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "The drop",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Headline", "default": "Hand-selected natural stones." },
+    { "type": "product", "id": "featured", "label": "Featured stone", "info": "Shown on the gem paper beside the headline. Leave empty to use the first stone in the drop." }
+  ],
+  "presets": [{ "name": "The drop" }]
+}
+{% endschema %}

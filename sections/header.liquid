@@ -1,0 +1,37 @@
+{%- liquid
+  assign drop_url = '/collections/all'
+  if settings.drop_collection != blank
+    assign drop_url = settings.drop_collection.url
+  endif
+  assign shop_on = false
+  if template.name == 'index' or template.name == 'collection' or template.name == 'product'
+    assign shop_on = true
+  endif
+  assign design_on = false
+  if template.suffix == 'design' or template.suffix == 'try-it-on'
+    assign design_on = true
+  endif
+  assign set_on = false
+  if template.suffix == 'find-a-jeweler'
+    assign set_on = true
+  endif
+-%}
+<header class="site-header">
+  <div class="site-header__bar">
+    <a class="logo" href="{{ routes.root_url }}">THE GEM DUNBAR</a>
+    <nav class="nav" aria-label="Main">
+      <a href="{{ drop_url }}"{% if shop_on %} aria-current="page"{% endif %}>Shop</a>
+      <a href="/pages/design"{% if design_on %} aria-current="page"{% endif %}>Design</a>
+      <a href="/pages/find-a-jeweler"{% if set_on %} aria-current="page"{% endif %}>Find a Jeweler</a>
+      <a class="bag-link" href="{{ routes.cart_url }}" aria-label="My bag, {{ cart.item_count }} {{ cart.item_count | pluralize: 'item', 'items' }}"{% if template.name == 'cart' %} aria-current="page"{% endif %}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        <span class="bag-count" data-bag-count{% if cart.item_count == 0 %} hidden{% endif %}>{{ cart.item_count }}</span>
+      </a>
+    </nav>
+  </div>
+</header>
+<div class="fade" aria-hidden="true"></div>
+
+{% schema %}
+{ "name": "Header", "settings": [] }
+{% endschema %}

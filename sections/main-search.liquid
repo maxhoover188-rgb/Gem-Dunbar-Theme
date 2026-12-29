@@ -1,0 +1,23 @@
+<section class="page-top"><div class="wrap">
+  <h1 class="h-page">Search</h1>
+  <form action="{{ routes.search_url }}" method="get" class="row" style="max-width:640px;margin-top:24px">
+    <div class="field"><label for="q">Search stones</label><input id="q" type="search" name="q" value="{{ search.terms | escape }}"></div>
+    <input type="hidden" name="type" value="product">
+    <button class="btn" type="submit">Search</button>
+  </form>
+</div></section>
+<section style="padding:24px 0 80px"><div class="wrap">
+  {%- if search.performed -%}
+    {%- paginate search.results by 48 -%}
+      <p class="muted">{{ search.results_count }} {{ search.results_count | pluralize: 'result', 'results' }}</p>
+      <div class="grid">
+        {%- for item in search.results -%}
+          {%- if item.object_type == 'product' -%}{%- render 'stone-card', product: item -%}{%- endif -%}
+        {%- endfor -%}
+      </div>
+    {%- endpaginate -%}
+  {%- endif -%}
+</div></section>
+{% schema %}
+{ "name": "Search", "settings": [] }
+{% endschema %}

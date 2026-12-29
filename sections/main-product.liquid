@@ -1,0 +1,223 @@
+{%- liquid
+  assign m = product.metafields.custom
+  assign no = m.stone_number
+  assign variant = product.selected_or_first_available_variant
+
+  # Drop lock, same rule as the cards.
+  assign in_drop = false
+  if settings.drop_collection != blank
+    for c in product.collections
+      if c.handle == settings.drop_collection.handle
+        assign in_drop = true
+      endif
+    endfor
+  endif
+  assign drop_locked = false
+  assign drop_short = settings.drop_opens | date: '%b %-d'
+  if in_drop and settings.drop_opens != blank
+    assign now_s = 'now' | date: '%s' | plus: 0
+    assign open_s = settings.drop_opens | date: '%s' | plus: 0
+    if now_s < open_s
+      assign drop_locked = true
+    endif
+  endif
+
+  # What the stone is, how hard it is, and how to care for it, by product type.
+  assign soap = 'Warm water, mild soap and a soft brush.'
+  assign mineral = product.type
+  assign hardness = ''
+  assign care = soap
+  case product.type
+    when 'Ametrine'
+      assign mineral = 'Ametrine, a variety of quartz'
+      assign hardness = '7'
+    when 'Citrine'
+      assign mineral = 'Citrine, a variety of quartz'
+      assign hardness = '7'
+    when 'Quartz'
+      assign hardness = '7'
+    when 'Amethyst'
+      assign mineral = 'Amethyst, a variety of quartz'
+      assign hardness = '7'
+      assign care = soap | append: ' Keep it out of strong sunlight, which can fade it.'
+    when 'Kunzite'
+      assign mineral = 'Kunzite, a variety of spodumene'
+      assign hardness = '6.5 to 7'
+      assign care = soap | append: ' Protect it from knocks, and keep it out of strong sunlight, which can fade it.'
+    when 'Tourmaline'
+      assign hardness = '7 to 7.5'
+    when 'Beryl'
+      assign hardness = '7.5 to 8'
+    when 'Morganite'
+      assign mineral = 'Morganite, a variety of beryl'
+      assign hardness = '7.5 to 8'
+    when 'Aquamarine'
+      assign mineral = 'Aquamarine, a variety of beryl'
+      assign hardness = '7.5 to 8'
+    when 'Emerald'
+      assign mineral = 'Emerald, a variety of beryl'
+      assign hardness = '7.5 to 8'
+      assign care = 'A soft, damp cloth only. Skip ultrasonic and steam cleaners.'
+    when 'Garnet'
+      assign hardness = '6.5 to 7.5'
+    when 'Zircon'
+      assign mineral = 'Zircon, a different stone from cubic zirconia'
+      assign hardness = '6 to 7.5'
+      assign care = soap | append: ' Store it on its own, since the edges can chip.'
+    when 'Sapphire'
+      assign mineral = 'Sapphire, a variety of corundum'
+      assign hardness = '9'
+    when 'Ruby'
+      assign mineral = 'Ruby, a variety of corundum'
+      assign hardness = '9'
+    when 'Topaz'
+      assign hardness = '8'
+      assign care = soap | append: ' Avoid sharp knocks, which can split it.'
+    when 'Spinel'
+      assign hardness = '8'
+    when 'Peridot'
+      assign hardness = '6.5 to 7'
+    when 'Chrysoberyl'
+      assign hardness = '8.5'
+    when 'Tanzanite'
+      assign mineral = 'Tanzanite, a variety of zoisite'
+      assign hardness = '6 to 7'
+      assign care = soap | append: ' Keep it away from heat and ultrasonic cleaners.'
+  endcase
+  if m.hardness != blank
+    assign hardness = m.hardness
+  endif
+  if m.care != blank
+    assign care = m.care
+  endif
+
+  # GIA report price tier, by the weight of each stone. Pairs get a report for each stone.
+  assign count = m.stone_count.value | default: 1
+  assign report_variant = blank
+  assign per = 0
+  if m.carat != blank
+    assign per = m.carat.value | divided_by: count
+  endif
+  if settings.gia_product != blank and per > 0 and m.lab_report == blank
+    assign tiers = settings.gia_product.variants
+    if per < 2
+      assign report_variant = tiers[0]
+    elsif per < 4
+      assign report_variant = tiers[1]
+    elsif per < 10
+      assign report_variant = tiers[2]
+    elsif per < 20
+      assign report_variant = tiers[3]
+    endif
+  endif
+-%}
+
+<div class="wrap">
+  <div class="page-top" style="padding-bottom:0">
+    <a class="link crumb" href="{% if in_drop %}{{ routes.root_url }}{% elsif settings.tray_collection != blank %}{{ settings.tray_collection.url }}{% else %}/collections/all{% endif %}">← Back to {% if in_drop %}the drop{% else %}The Tray{% endif %}</a>
+  </div>
+  <div class="stone">
+    <div data-gallery>
+      <div class="paper">
+        {%- if no != blank -%}<span class="paper__no" aria-hidden="true">#{{ no }}</span>{%- endif -%}
+        <span class="paper__img">
+          {%- if product.featured_image -%}
+            {{ product.featured_image | image_url: width: 1400 | image_tag: alt: product.featured_image.alt | default: product.title, sizes: '(max-width: 900px) 92vw, 560px' }}
+          {%- endif -%}
+        </span>
+        {%- if m.size_mm != blank -%}<span class="paper__mm">{{ m.size_mm | upcase }} MM</span>{%- endif -%}
+        {%- unless product.available -%}<span class="stamp">SOLD</span>{%- endunless -%}
+      </div>
+      {%- assign images = product.media | where: 'media_type', 'image' -%}
+      {%- if images.size > 1 -%}
+        <div class="thumbs">
+          {%- for img in images -%}
+            <button type="button" data-thumb="{{ img | image_url: width: 1400 }}" aria-label="Photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}>
+              {{ img | image_url: width: 160 | image_tag: alt: '' }}
+            </button>
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+      {%- for media in product.media -%}
+        {%- if media.media_type == 'video' -%}
+          {{ media | video_tag: controls: true, playsinline: true, muted: true, preload: 'metadata' }}
+        {%- elsif media.media_type == 'external_video' -%}
+          {{ media | external_video_tag }}
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+
+    <div>
+      <p class="ledger" style="margin:0">Stone #{{ no }}{% if in_drop %} · {{ settings.drop_name }}{% endif %}</p>
+      <h1 class="h-page" style="margin-top:10px">{{ product.title }}</h1>
+      {%- if m.note != blank -%}<p class="stone-note">“{{ m.note }}”</p>{%- endif -%}
+      <p class="price">{{ product.price | money_without_trailing_zeros }}</p>
+      {%- if product.description != blank -%}<div style="color:var(--brown)">{{ product.description }}</div>{%- endif -%}
+
+      {%- if product.available -%}
+        <form method="post" action="{{ routes.cart_add_url }}" data-add data-product-form>
+          <input type="hidden" name="id" value="{{ variant.id }}">
+          <input type="hidden" name="quantity" value="1">
+
+          <div class="report">
+            <h2 class="h-small" style="margin:0 0 10px">Lab report</h2>
+            {%- if m.lab_report != blank -%}
+              <p style="margin:0">{{ m.lab_report }}.{% if m.lab_report_url != blank %} <a class="link" href="{{ m.lab_report_url }}" rel="noopener">Verify it with the lab</a>{% endif %}</p>
+            {%- elsif report_variant != blank -%}
+              <label>
+                <input type="checkbox" data-report data-report-id="{{ report_variant.id }}" data-report-qty="{{ count }}" data-stone="#{{ no }}">
+                <span>
+                  <strong>Add a GIA lab report, +{{ report_variant.price | times: count | money_without_trailing_zeros }}{% if count > 1 %} for both stones, a report for each{% endif %}.</strong>
+                  We send the stone to GIA before it ships. It confirms what the stone is, natural or lab-grown, and any treatment. Adds {{ settings.report_wait }} to delivery.
+                </span>
+              </label>
+            {%- elsif per >= 20 -%}
+              <p style="margin:0">For a stone this size, <a class="link" href="/pages/work-with-us">ask us</a> and we'll email you a GIA report price before anything is charged.</p>
+            {%- else -%}
+              <p class="muted" style="margin:0">Lab reports can be added soon.</p>
+            {%- endif -%}
+            <p class="note" style="margin:12px 0 0">Our promise: if GIA finds the stone isn't what we described, you get a full refund and we cover the report.</p>
+          </div>
+
+          <div class="buy">
+            <button class="btn{% if drop_locked %} is-locked{% endif %}" type="submit"
+              {% if in_drop %}data-drop-lock data-open-label="Add to bag"{% endif %}
+              {% if drop_locked %}disabled{% endif %}>
+              {%- if drop_locked -%}Opens {{ drop_short }}{%- else -%}Add to bag{%- endif -%}
+            </button>
+            {%- if settings.tryon_url != blank -%}<a class="btn btn--ghost" href="{{ settings.tryon_url }}?stone={{ no }}">See it live on you</a>{%- endif -%}
+          </div>
+          {%- if in_drop -%}<p class="note" style="margin:10px 0 0">First come, first served. Drop stones aren't held in your bag: the first person to check out gets the stone.</p>{%- endif -%}
+        </form>
+      {%- else -%}
+        <div class="buy">
+          <button class="btn" type="button" disabled>Sold</button>
+          {%- if settings.tray_collection != blank -%}<a class="btn btn--ghost" href="{{ settings.tray_collection.url }}?type={{ product.type | url_encode }}">Similar in The Tray</a>{%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <p style="margin:22px 0 0">Want it set? <a class="link" href="/pages/find-a-jeweler">Find a jeweler near you</a>{% if settings.studio_url != blank %} · <a class="link" href="{{ settings.studio_url }}?stone={{ no }}">Build a set with it</a>{% endif %}</p>
+
+      <table class="facts">
+        <caption class="visually-hidden">Stone details</caption>
+        {%- capture none -%}<span class="blank">Not listed yet</span>{%- endcapture -%}
+        <tr><th scope="row">Stone</th><td>{{ mineral | default: none }}</td></tr>
+        <tr><th scope="row">Natural or lab</th><td>{{ m.natural_or_lab | default: none }}</td></tr>
+        <tr><th scope="row">Weight</th><td>{% if m.carat != blank %}{{ m.carat }} ct{% if count > 1 %} total, {{ count }} stones{% endif %}{% else %}{{ none }}{% endif %}</td></tr>
+        <tr><th scope="row">Size</th><td>{% if m.size_mm != blank %}{{ m.size_mm }} mm{% else %}{{ none }}{% endif %}</td></tr>
+        <tr><th scope="row">Shape and cut</th><td>{{ m.shape_cut | default: none }}</td></tr>
+        <tr><th scope="row">Color</th><td>{{ m.color | default: none }}</td></tr>
+        <tr><th scope="row">Clarity</th><td>{{ m.clarity | default: none }}</td></tr>
+        <tr><th scope="row">Treatment</th><td>{{ m.treatment | default: none }}</td></tr>
+        <tr><th scope="row">Origin</th><td>{{ m.origin | default: none }}</td></tr>
+        <tr><th scope="row">Lab report</th><td>{{ m.lab_report | default: 'None yet. You can add a GIA report above.' }}</td></tr>
+        <tr><th scope="row">Hardness</th><td>{% if hardness != blank %}{{ hardness }} on the Mohs scale{% else %}{{ none }}{% endif %}</td></tr>
+        <tr><th scope="row">Care</th><td>{{ care }}</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% schema %}
+{ "name": "Stone page", "settings": [] }
+{% endschema %}

@@ -1,0 +1,62 @@
+{%- liquid
+  assign is_try = false
+  if section.settings.tool == 'try'
+    assign is_try = true
+  endif
+  if is_try
+    assign tool_url = settings.tryon_url
+  else
+    assign tool_url = settings.studio_url
+  endif
+-%}
+<section class="page-top">
+  <div class="wrap">
+    <nav class="switch" aria-label="Design">
+      <a href="/pages/design"{% unless is_try %} aria-current="page"{% endunless %}>The Studio</a>
+      <a href="/pages/try-it-on"{% if is_try %} aria-current="page"{% endif %}>Try it on</a>
+    </nav>
+    <h1 class="h-page" style="margin-top:40px">{% if is_try %}Try it on{% else %}The Studio{% endif %}</h1>
+    <p class="lede" style="margin:18px 0 28px">
+      {%- if is_try -%}See a stone, or a whole design from The Studio, at its true size on your finger, wrist, neck or ears, through your phone's camera or a photo.
+      {%- else -%}Lay stones out together at true size, on a ring, a necklace, a bracelet or earrings, before you buy a single one. Then share the design, or take it to a jeweler.{%- endif -%}
+    </p>
+    <div class="row">
+      {%- if tool_url != blank -%}
+        <a class="btn" href="{{ tool_url }}">{% if is_try %}Open Try it on{% else %}Open The Studio{% endif %}</a>
+      {%- else -%}
+        <button class="btn" type="button" disabled>Coming soon</button>
+      {%- endif -%}
+      {%- if is_try and settings.studio_url != blank -%}<a class="btn btn--ghost" href="{{ settings.studio_url }}">Design in The Studio first</a>{%- endif -%}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="split">
+      {%- if is_try -%}
+        <div><h2 class="h-small">True size, live</h2><p>The stone follows your hand or face as you move, sized from your ring size or a quick check against a card.</p></div>
+        <div><h2 class="h-small">Any stone</h2><p>Pick from this month's drop, The Tray, or a stone of your own from a photo.</p></div>
+        <div><h2 class="h-small">Your Studio designs</h2><p>Tap Try it on in The Studio and your design, plus every layout you've saved, comes with you.</p></div>
+        <div><h2 class="h-small">Camera or photo</h2><p>Use your camera, or a photo if you'd rather. Nothing is recorded or uploaded.</p></div>
+      {%- else -%}
+        <div><h2 class="h-small">True size</h2><p>Every stone is drawn at its real size in millimeters, so a 6 mm stone looks like 6 mm next to a 19 mm one.</p></div>
+        <div><h2 class="h-small">Ring, necklace, bracelet, earrings</h2><p>Pick a ring size and band, a chain style, thickness and length, or a wrist and bracelet size, and see how it sits.</p></div>
+        <div><h2 class="h-small">Metal and skin tone</h2><p>Yellow, white or rose gold, or silver, on a skin tone you pick from deep brown to pale.</p></div>
+        <div><h2 class="h-small">Prongs or a bezel</h2><p>Choose the setting for each stone. Odd shapes? Add, remove and place every prong by hand.</p></div>
+        <div><h2 class="h-small">Your own stones too</h2><p>Snap a photo next to a bank card or a quarter and we measure it and cut it out for you.</p></div>
+        <div><h2 class="h-small">Share it, or take it to a jeweler</h2><p>Send a link to the exact design, or copy a spec a jeweler can quote from.</p></div>
+      {%- endif -%}
+    </div>
+    <p class="note" style="margin-top:36px">{% if is_try %}Best on your phone, in Safari or Chrome. Hold your hand about a forearm's length from the camera.{% else %}Works on your phone, tablet or computer. Go full screen for the big picture.{% endif %}</p>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Design tool",
+  "settings": [
+    { "type": "select", "id": "tool", "label": "Tool", "options": [ { "value": "studio", "label": "The Studio" }, { "value": "try", "label": "Try it on" } ], "default": "studio" }
+  ]
+}
+{% endschema %}
