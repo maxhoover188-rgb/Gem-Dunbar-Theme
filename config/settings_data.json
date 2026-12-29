@@ -1,15 +1,37 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
 {
   "current": {
     "drop_opens": "2027-01-31T10:00:00-08:00",
     "drop_name": "The January drop",
     "drop_lot": "LOT 01 — JANUARY 2027",
+    "drop_collection": "the-drop",
+    "tray_collection": "the-tray",
     "leftover_days": 2,
     "report_wait": "about 2 to 3 weeks",
     "ship_rate": 12,
     "free_ship_over": 300,
     "signature_over": 500,
     "show_unconfirmed": true,
-    "instagram": "teaganleyanna"
+    "instagram": "teaganleyanna",
+    "sections": {
+      "header": {
+        "type": "header",
+        "settings": {}
+      },
+      "footer": {
+        "type": "footer",
+        "settings": {}
+      }
+    },
+    "content_for_index": []
   },
   "presets": {}
 }
