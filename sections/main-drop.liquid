@@ -5,7 +5,22 @@
   if featured == blank and drop != blank
     assign featured = drop.products.first
   endif
-  assign drop_label = settings.drop_opens | date: '%A, %B %-d at %-l:%M %p'
+  comment
+    Read the day and time straight from the setting (written in Pacific time),
+    so the label doesn't shift with the store's time zone.
+  endcomment
+  assign drop_day = settings.drop_opens | slice: 0, 10
+  assign drop_hour = settings.drop_opens | slice: 11, 2 | plus: 0
+  assign drop_min = settings.drop_opens | slice: 14, 2
+  assign drop_ampm = 'AM'
+  if drop_hour >= 12
+    assign drop_ampm = 'PM'
+  endif
+  assign drop_h12 = drop_hour | modulo: 12
+  if drop_h12 == 0
+    assign drop_h12 = 12
+  endif
+  assign drop_label = drop_day | append: 'T12:00:00Z' | date: '%A, %B %-d' | append: ' at ' | append: drop_h12 | append: ':' | append: drop_min | append: ' ' | append: drop_ampm
 -%}
 <section class="hero" data-drop-page data-opens="{{ settings.drop_opens }}" data-leftover-days="{{ settings.leftover_days }}">
   <div class="wrap">
