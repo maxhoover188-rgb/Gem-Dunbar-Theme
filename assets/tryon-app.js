@@ -245,13 +245,15 @@ const drop = shopStones('gd-tryon-data').map(d=>{
   const s = {...d, id:'d'+d.n, listing:true, sample: d.from==='drop', name: typeof d.n === 'number' ? `#${d.n} ${d.name}` : d.name,
     ct: d.ct ? `${d.ct} ct${d.pair?' total':''}` : 'carats not listed', thumb:d.img, ppmX:600/d.L, ppmY:600/(d.aspect||1)/d.W};
   // ready once the photo is trimmed (or can't be): Studio designs are drawn from the trimmed stones
-  let done; s.ready = Promise.race([new Promise(r=>done=r), new Promise(r=>setTimeout(r, 8000))]);
+  // the stone shows once its cut-out is ready (or can't be made), never the photo with its background
+  let fin; const done = ()=>{ if (!s.cutDone){ s.cutDone = true; fin(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 120); } };
+  s.ready = new Promise(r=>fin=r); setTimeout(done, 8000);
   s.frames = [corsImage(d.img, function(){
     s.ppmX = this.naturalWidth/s.L; s.ppmY = this.naturalHeight/s.W; bezels.clear();
     // trim the photo to the stone so it shows at its true size, with no box around it
-    const cv = cutStone(this, s.L, s.W, s.shape); if (!cv) return done();
+    let cv = null; try{ cv = cutStone(this, s.L, s.W, s.shape); }catch(e){} if (!cv) return done();
     const url = cv.toDataURL('image/png'), n = new Image();
-    n.onerror = ()=>done(); n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); done(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 150); };
+    n.onerror = ()=>done(); n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); done(); };
     n.src = url;
   })];
   return s;
@@ -270,7 +272,7 @@ const metal = () => metals[document.querySelector('input[name=metal]:checked').v
 document.querySelectorAll('input[name=metal]').forEach(r=>r.addEventListener('change', ()=>{ bezels.clear(); rebuildDesign(); }));
 
 /* ---------- UI ---------- */
-const card = s=>`<button class="stone" type="button" data-id="${esc(s.id)}" aria-pressed="${s===cur}"><img alt="" src="${esc(s.thumb)}"><strong>${esc(s.name)}</strong><span>${s.est&&!s.own?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair, one shown per ear</em>':''}${s.listing&&!s.own&&s.available===false?'<em>Sold</em>':''}</button>`;
+const card = s=>`<button class="stone" type="button" data-id="${esc(s.id)}" aria-pressed="${s===cur}">${s.listing && !s.own && !s.design && !s.cutDone ? '<i class="thumbPh" aria-hidden="true"></i>' : `<img alt="" src="${esc(s.thumb)}">`}<strong>${esc(s.name)}</strong><span>${s.est&&!s.own?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair, one shown per ear</em>':''}${s.listing&&!s.own&&s.available===false?'<em>Sold</em>':''}</button>`;
 let filter = 'all';
 const mine = [];                                   // stones people add themselves, kept in this browser
 const pool = ()=> filter==='drop' ? drop.filter(d=>d.sample) : filter==='tray' ? drop.filter(d=>!d.sample) : filter==='mine' ? mine : filter==='studio' ? designStones() : [...designStones(), ...mine, ...drop];
@@ -396,7 +398,7 @@ function updatePill(){
   if (made && made !== now) $('pNote').textContent = `${OF[made]} design, shown ${AS[now]}`;
 }
 function setStatus(t){ $('pStatus').textContent = t; }
-function drawIdle(){ $('idleGem').hidden = !cur; if (cur) $('idleGem').src = cur.thumb; }
+function drawIdle(){ const wait = cur && cur.listing && !cur.own && !cur.design && !cur.cutDone; $('idleGem').hidden = !cur || wait; if (cur && !wait) $('idleGem').src = cur.thumb; }
 
 /* ---------- add your own stone ---------- */
 const dlg = $('dlg');
@@ -1061,6 +1063,7 @@ function gem(c, x,y, ppm, a, {sq=1, alpha=1, prongs=true, seed=0}={}){
   if (!cur) return;
   if (cur.design) prongs = false;
   const s = cur, f = s.frames, w = s.L*ppm, h = s.W*ppm;
+  if (s.listing && !s.own && !s.design && !s.cutDone) return;
   if (!f[0] || (f[0].complete===false) || !(f[0].width)) return;
   const ixs = s.ppmX ? s.ppmX : s.ppm, iys = s.ppmY ? s.ppmY : s.ppm;
   const dw = f[0].width/ixs*ppm, dh = f[0].height/iys*ppm;

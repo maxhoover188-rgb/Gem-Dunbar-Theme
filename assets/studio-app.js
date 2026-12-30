@@ -275,18 +275,26 @@ $('skinR').addEventListener('change', save);
 function applyMetal(){ METALS[state.metal].forEach((c,i)=>svg.style.setProperty('--m'+i, c)); }
 
 const imgs = new Map();
-function img(s){ if (!imgs.has(s.id)) imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ trim(s, this); })); return imgs.get(s.id); }
+function img(s){
+  if (!imgs.has(s.id)){
+    imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ trim(s, this); }));
+    if (!s.own) setTimeout(()=>{ if (!s.trimmed && !s.failed){ s.failed = true; showCut(s); } }, 8000);   // slow or broken photo: show it as it is
+  }
+  return imgs.get(s.id);
+}
+const pending = s=> !!s && !s.own && !s.trimmed && !s.failed;
+const thumbOf = s=> pending(s) ? '<i class="thumbPh" aria-hidden="true"></i>' : `<img alt="" src="${esc(s.src)}" loading="lazy">`;
+let reshow = 0;
+function showCut(s){ if (state.items.some(i=>i.sid===s.id)) render(); clearTimeout(reshow); reshow = setTimeout(()=>{ drawList(); try{ updatePairs(); }catch(e){} }, 120); }
 // shop photos are trimmed to the stone once loaded, so it fills its true size and the setting follows its edge
 let relist = 0;
 function trim(s, im){
   if (s.trimmed || s.tried) return; s.tried = true;
-  const cv = cutStone(im, s.L, s.W, s.shape); if (!cv) return;
+  let cv = null; try{ cv = cutStone(im, s.L, s.W, s.shape); }catch(e){}
+  if (!cv){ s.failed = true; showCut(s); return; }
   const url = cv.toDataURL('image/png'), n = new Image();
-  n.onload = ()=>{
-    s.src = url; s.trimmed = true; imgs.set(s.id, n); outlines.delete(s.id);
-    if (state.items.some(i=>i.sid===s.id)) render();
-    clearTimeout(relist); relist = setTimeout(drawList, 150);
-  };
+  n.onload = ()=>{ s.src = url; s.trimmed = true; imgs.set(s.id, n); outlines.delete(s.id); showCut(s); };
+  n.onerror = ()=>{ s.failed = true; showCut(s); };
   n.src = url;
 }
 
@@ -702,7 +710,7 @@ function render(){
     return `<g class="st${it.k===sel?' sel':''}${stacked() && ringOf(it)!==(state.ringSel||0) ? ' dim' : ''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
       ${c.hold==='bezel' ? '' : softShadow(pathOf(P || outline(s)), .7)}
-      <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none"/>
+      ${pending(s) ? `<ellipse rx="${w/2}" ry="${h/2}" fill="#fff" opacity=".18"/>` : `<image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none"/>`}
       ${c.hold==='bezel' ? lipSVG(s,c,P,E) : c.hold==='prong' ? prongSVG(s,c,P,E,it) : ''}
       <rect class="ring" x="${-w/2-.8}" y="${-h/2-.8}" width="${w+1.6}" height="${h+1.6}" rx="1" stroke-width="${vw/400}"/>
     </g>`;
@@ -932,7 +940,7 @@ function listHTML(){
   const inTab = s => filter==='all' || (filter==='mine' ? s.own : !s.own && s.from===filter);
   const empty = filter==='mine' ? '<p class="note">No stones of yours yet. Tap “Add your own stone”.</p>' : STONES.some(s=>!s.own) ? '<p class="note">No stones match.</p>' : '<p class="note">No stones from the shop yet.</p>';
   return STONES.filter(s => inTab(s) && (!q || `${s.label} ${s.kind||''}`.toLowerCase().includes(q)))
-    .map(s=>`<div class="cell">${s.own?`<button type="button" class="del" data-del="${esc(s.id)}" aria-label="Remove ${esc(s.label)} from my stones">×</button>`:''}<button type="button" class="item" data-id="${esc(s.id)}"><img alt="" src="${esc(s.src)}" loading="lazy"><strong>${esc(s.label)}</strong><span>${s.est?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair</em>':''}${!s.own && s.from==='tray'?'<em>The Tray</em>':''}${!s.own && !s.available?'<em>Sold</em>':''}${s.own?`<em>Yours, ${esc(s.how)}</em>`:''}</button></div>`).join('') || empty;
+    .map(s=>`<div class="cell">${s.own?`<button type="button" class="del" data-del="${esc(s.id)}" aria-label="Remove ${esc(s.label)} from my stones">×</button>`:''}<button type="button" class="item" data-id="${esc(s.id)}">${thumbOf(s)}<strong>${esc(s.label)}</strong><span>${s.est?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair</em>':''}${!s.own && s.from==='tray'?'<em>The Tray</em>':''}${!s.own && !s.available?'<em>Sold</em>':''}${s.own?`<em>Yours, ${esc(s.how)}</em>`:''}</button></div>`).join('') || empty;
 }
 const drawList = ()=>{ $('list').innerHTML = listHTML(); };
 $('q').addEventListener('input', drawList);
@@ -1804,7 +1812,7 @@ function updatePairs(){
   const box = $('pairs'); if (!box) return;
   const it = selItem(), s = it && byId(it.sid), ps = s ? pairsFor(s) : [];
   if (!ps.length){ box.hidden = true; box.innerHTML = ''; return; }
-  box.innerHTML = '<span class="pairsT">Pairs well</span>' + ps.map(({o, why})=>`<button type="button" data-id="${esc(o.id)}" aria-label="Add ${esc(o.name)}, ${why.toLowerCase()}"><img alt="" src="${esc(o.src)}"><span><b>${esc(o.name)}</b><i>${why} · ${fmtPrice(o.price)}</i></span></button>`).join('');
+  box.innerHTML = '<span class="pairsT">Pairs well</span>' + ps.map(({o, why})=>`<button type="button" data-id="${esc(o.id)}" aria-label="Add ${esc(o.name)}, ${why.toLowerCase()}">${thumbOf(o)}<span><b>${esc(o.name)}</b><i>${why} · ${fmtPrice(o.price)}</i></span></button>`).join('');
   box.hidden = false;
 }
 $('pairs').addEventListener('click', e=>{
@@ -1935,6 +1943,6 @@ $('finLink').onclick = async ()=>{
 };
 $('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-piece.jpg'), 'image/jpeg', .92); };
 
-drawList(); fillSaved();
+drawList(); fillSaved(); STONES.forEach(s=>{ if (!s.own) img(s); });
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
 })();
