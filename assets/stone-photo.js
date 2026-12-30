@@ -48,16 +48,16 @@ function fitShape(d, dist, A, w, h, key, L, W){
   const stoneAt = p=>{ if (p < 0 || dist[p] <= 28) return false; if (!plate) return true; const o = p*4; return Math.max(Math.abs(d[o]-plate[0]), Math.abs(d[o+1]-plate[1]), Math.abs(d[o+2]-plate[2])) > 30; };
   const onStone = (fixed, lo, hi, alongU)=>{ let n = 0, k = 0; for (let q = lo + (hi-lo)*.2; q <= hi - (hi-lo)*.2; q++){ n++; if (stoneAt(alongU ? pix(q, fixed) : pix(fixed, q))) k++; } return n ? k/n : 1; };
   const mu = (u1-u0)*(plate ? .2 : .08), mv = (v1-v0)*(plate ? .2 : .08);
-  for (let i=0; i<mu && onStone(u1, v0, v1, false) < .5; i++) u1--;
-  for (let i=0; i<mu && onStone(u0, v0, v1, false) < .5; i++) u0++;
-  for (let i=0; i<mv && onStone(v1, u0, u1, true) < .5; i++) v1--;
-  for (let i=0; i<mv && onStone(v0, u0, u1, true) < .5; i++) v0++;
+  for (let i=0; i<mu && onStone(u1, v0, v1, false) < .65; i++) u1--;
+  for (let i=0; i<mu && onStone(u0, v0, v1, false) < .65; i++) u0++;
+  for (let i=0; i<mv && onStone(v1, u0, u1, true) < .65; i++) v1--;
+  for (let i=0; i<mv && onStone(v0, u0, u1, true) < .65; i++) v0++;
   const bw = u1-u0+1, bh = v1-v0+1;
   if (bw < 12 || bh < 12) return null;
   const r1 = Math.max(bw,bh)/Math.min(bw,bh), r2 = Math.max(L,W)/Math.min(L,W) || 1;
   if (Math.abs(r1/r2 - 1) > .3) return null;
   // the cut's outline, long side along the stone's long side, pulled in a hair so no paper shows at the rim
-  const uc = (u0+u1)/2, vc = (v0+v1)/2, a = bw/2 - .7, b = bh/2 - .7, wide = bw >= bh;
+  const inset = Math.max(.7, .025*Math.min(bw, bh)), uc = (u0+u1)/2, vc = (v0+v1)/2, a = bw/2 - inset, b = bh/2 - inset, wide = bw >= bh;
   const ring = (k, f)=>Array.from({length:k}, (_,i)=>f(i/k*Math.PI*2));
   let U;
   if (key==='emerald'){
@@ -67,7 +67,7 @@ function fitShape(d, dist, A, w, h, key, L, W){
       let got = .5;
       for (let f=.08; f<=.5; f+=.02){ const r = sh*f; let n = 0, k = 0;
         for (let q=.25; q<=.75; q+=.05){ const u = uc + sx2*(a - r*(1-q)), v = vc + sy2*(b - r*q); n++; if (stoneAt(pix(u,v))) k++; }
-        if (k/n >= .5){ got = f; break; } }
+        if (k/n >= .75){ got = f; break; } }
       cut.push(got); }
     cut.sort((x,y)=>x-y); const f = Math.max(.12, Math.min(.45, (cut[1]+cut[2])/2)), cA = f*sh/a, cB = f*sh/b;
     U = [[-1+cA,-1],[1-cA,-1],[1,-1+cB],[1,1-cB],[1-cA,1],[-1+cA,1],[-1,1-cB],[-1,-1+cB]];
