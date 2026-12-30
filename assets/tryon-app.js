@@ -101,6 +101,15 @@ function cutStone(im, L, W){
       for (let c=0; c<3; c++) d[o+c] = Math.max(0, Math.min(255, Math.round((d[o+c] - bg[c]*(1-a))/a)));
       d[o+3] = Math.round(a*255);
     }
+    // shave the edge by two pixels and soften it, so no speckle of background grain is left around the stone
+    const M = new Uint8Array(N); for (let p=0; p<N; p++) M[p] = d[p*4+3] >= 160 ? 1 : 0;
+    for (let pass=0; pass<2; pass++){ const E = M.slice();
+      for (let j=1; j<h-1; j++) for (let i=1; i<w-1; i++){ const p = j*w+i; if (M[p] && !(M[p-1] && M[p+1] && M[p-w] && M[p+w])) E[p] = 0; }
+      M.set(E); }
+    for (let j=1; j<h-1; j++) for (let i=1; i<w-1; i++){ const p = j*w+i;
+      const s = (M[p-w-1]+M[p-w]+M[p-w+1]+M[p-1]+M[p]+M[p+1]+M[p+w-1]+M[p+w]+M[p+w+1])/9;
+      d[p*4+3] = Math.min(d[p*4+3], Math.round(s*255)); }
+    for (let i=0; i<w; i++){ d[i*4+3] = 0; d[((h-1)*w+i)*4+3] = 0; } for (let j=0; j<h; j++){ d[j*w*4+3] = 0; d[(j*w+w-1)*4+3] = 0; }
     x.putImageData(id, 0, 0);
   }
   // crop to what shows
