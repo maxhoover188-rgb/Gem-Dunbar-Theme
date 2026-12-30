@@ -1480,7 +1480,7 @@ const gGuide = el('g', {id:'guides'}, svg);
 function align(it, x, y){
   gGuide.innerHTML = '';
   if (!state.snap) return {x, y, hit:''};
-  const th = 5 * vw / (board.getBoundingClientRect().width || 1);
+  const th = 3.5 * vw / (board.getBoundingClientRect().width || 1);
   const others = state.items.filter(o=>o.k!==it.k), xs = others.map(o=>o.x), ys = others.map(o=>o.y);
   if (state.set !== 'tray'){ xs.push(0); }
   let bx = null, by = null;
