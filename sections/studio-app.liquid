@@ -148,6 +148,41 @@
 .gd-studio .result{padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px}
 .gd-studio .result b{font-family:Gloock,Georgia,serif;font-weight:400;font-size:22px}
 .gd-studio .dlgFoot{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+/* metal colors fade from one to the next */
+@property --m0{syntax:'<color>';inherits:true;initial-value:#A3812F}
+@property --m1{syntax:'<color>';inherits:true;initial-value:#FBE6A0}
+@property --m2{syntax:'<color>';inherits:true;initial-value:#DDB85C}
+@property --m3{syntax:'<color>';inherits:true;initial-value:#FFF9E2}
+.gd-studio #svg{transition:--m0 .5s ease,--m1 .5s ease,--m2 .5s ease,--m3 .5s ease}
+.gd-studio #stones.swap{animation:gdSwap .35s ease}
+@keyframes gdSwap{from{opacity:.4}to{opacity:1}}
+/* light on the stones, and the light snap */
+.gd-studio .glint{pointer-events:none;mix-blend-mode:screen}
+.gd-studio #guides line{stroke:#F2A097;stroke-opacity:.8;stroke-dasharray:1 1;pointer-events:none}
+.gd-studio .st.settle image{transform-box:fill-box;transform-origin:center;animation:gdSettle .2s ease-out}
+@keyframes gdSettle{40%{transform:scale(1.035)}}
+@media (prefers-reduced-motion:reduce){.gd-studio #svg{transition:none}.gd-studio #stones.swap,.gd-studio .st.settle image{animation:none}}
+/* pairs well with */
+.gd-studio .pairs{display:flex;align-items:center;gap:8px;overflow-x:auto;margin-top:10px;padding:2px 0 4px;scrollbar-width:none}
+.gd-studio .pairs::-webkit-scrollbar{display:none}
+.gd-studio .pairsT{flex:none;font-size:13px;color:var(--sub);margin-right:2px}
+.gd-studio .pairs button{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px 4px 4px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.gd-studio .pairs img{width:34px;height:34px;object-fit:contain;border-radius:50%;background:#2B1F1B}
+.gd-studio .pairs b{display:block;font-size:13px;font-weight:600;line-height:1.2}
+.gd-studio .pairs i{display:block;font-style:normal;font-size:11px;color:var(--sub);line-height:1.2}
+/* finish */
+.gd-studio .btn.ink{background:#2B1F1B;color:#FFF8F2;border:1px solid #2B1F1B}
+.gd-studio .fin{width:min(520px,100%)}
+.gd-studio .finImg{display:block;width:100%;aspect-ratio:1;border-radius:18px;background:#2B1F1B;object-fit:cover}
+.gd-studio .finLine{margin:0;color:var(--sub);font-size:14px;text-align:center}
+.gd-studio .finRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.gd-studio .finH{margin:6px 0 0;font-family:Gloock,Georgia,serif;font-weight:400;font-size:22px}
+.gd-studio .steps{margin:0;padding-left:20px;display:grid;gap:14px;font-size:15px}
+.gd-studio .steps .btn{margin-top:8px}
+.gd-studio .steps span{color:var(--sub);font-size:14px}
+.gd-studio .finZip{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.gd-studio .finZip input{min-height:44px;width:150px;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:0 14px;font-size:16px}
+.gd-studio .finMsg{margin:0;min-height:1em;font-size:14px;text-align:center}
 </style>
 <div class="top">
   <h2 id="gdStudioTitle">Arrange your stones</h2>
@@ -198,6 +233,8 @@
         <radialGradient id="bead" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="var(--m3)"/><stop offset=".4" stop-color="var(--m1)"/><stop offset=".8" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></radialGradient>
         <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--m0)"/><stop offset=".35" stop-color="var(--m1)"/><stop offset=".6" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></linearGradient>
         <radialGradient id="skin" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="var(--s0)"/><stop offset="1" stop-color="var(--s1)"/></radialGradient>
+        <linearGradient id="glint" x1="-1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/><animate attributeName="x1" values="-1;-1;1" keyTimes="0;.72;1" dur="7s" repeatCount="indefinite"/><animate attributeName="x2" values="0;0;2" keyTimes="0;.72;1" dur="7s" repeatCount="indefinite"/></linearGradient>
+        <radialGradient id="sheen" cx=".35" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
       </defs>
       <g id="back"></g>
       <g id="grid" opacity=".18"></g>
@@ -217,6 +254,7 @@
     <button class="tool fs" id="fsBtn" type="button" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
     <div class="scaleTag" id="scaleTag" aria-hidden="true"><i id="scaleBar"></i><span id="scaleTxt">10 mm</span></div>
   </div>
+  <div class="pairs" id="pairs" hidden role="group" aria-label="Stones that pair well with the one selected"></div>
 </section>
 <section class="ctrls" aria-label="Metal, setting and totals">
   <div class="row2" id="metalRow">
@@ -251,6 +289,7 @@
   </div>
   <div class="sum" aria-live="polite"><div><b id="sumCount">No stones yet</b><br><span id="sumDetail">Pick stones from the list</span></div><b id="sumPrice"></b></div>
   <div class="row2">
+    <button class="btn ink" id="finBtn" type="button">Finish</button>
     <button class="btn dark" id="saveImg" type="button">Save picture</button>
     <button class="btn" id="saveLay" type="button">Save layout</button>
     <select id="loadLay" aria-label="Open a saved layout" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 14px;max-width:220px"><option value="">Open a saved layout</option></select>
@@ -272,6 +311,21 @@
   <div class="list" id="list"></div>
   <p class="note">The Drop is this month’s stones. The Tray holds stones left from earlier drops. Sizes marked “about” are estimates until each stone is measured.</p>
 </aside>
+</div>
+<div class="dlg" id="finDlg" hidden role="dialog" aria-modal="true" aria-labelledby="finT">
+  <div class="dlgBox fin">
+    <div class="dlgHead"><h2 id="finT">Your piece</h2><button class="x" id="finX" type="button" aria-label="Close">×</button></div>
+    <img class="finImg" id="finImg" alt="Your piece">
+    <p class="finLine" id="finLine"></p>
+    <div class="finRow"><button class="btn ink" id="finIg" type="button">Share to your story</button><button class="btn" id="finSave" type="button">Save picture</button></div>
+    <h3 class="finH">Make it real</h3>
+    <ol class="steps">
+      <li><b>Get the stones.</b> <span id="finBagNote"></span><br><button class="btn solid" id="finBag" type="button">Add to bag</button></li>
+      <li><b>Find a jeweler to set them.</b><form class="finZip" id="finZip"><input id="finZipIn" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Your zip code" aria-label="Your zip code"><button class="btn" type="submit">Find jewelers</button></form></li>
+      <li><b>Show them your design.</b> Bring the picture and this link. <br><button class="btn" id="finLink" type="button">Copy design link</button></li>
+    </ol>
+    <p class="finMsg" id="finMsg" role="status" aria-live="polite"></p>
+  </div>
 </div>
 <div class="dlg" id="shDlg" hidden role="dialog" aria-modal="true" aria-labelledby="shT">
   <div class="dlgBox">
@@ -402,14 +456,14 @@
         {%- endif -%}
         {%- unless gd_first -%},{%- endunless -%}
         {%- assign gd_first = false -%}
-        {"pid":{{ gd_p.id | json }},"from":{{ gd_from | json }},"number":{{ gd_m.stone_number.value | json }},"title":{{ gd_p.title | json }},"url":{{ gd_p.url | json }},"price":{{ gd_p.price | money_without_currency | json }},"cents":{{ gd_p.price | json }},"available":{{ gd_p.available | json }},"image":{{ gd_img | json }},"aspect":{{ gd_aspect | json }},"carat":{{ gd_m.carat.value | json }},"size_mm":{{ gd_m.size_mm.value | json }},"shape":{{ gd_m.shape_cut.value | json }},"kind":{{ gd_p.type | json }},"stone_count":{{ gd_count | json }}}
+        {"pid":{{ gd_p.id | json }},"from":{{ gd_from | json }},"number":{{ gd_m.stone_number.value | json }},"title":{{ gd_p.title | json }},"url":{{ gd_p.url | json }},"price":{{ gd_p.price | money_without_currency | json }},"cents":{{ gd_p.price | json }},"available":{{ gd_p.available | json }},"image":{{ gd_img | json }},"aspect":{{ gd_aspect | json }},"carat":{{ gd_m.carat.value | json }},"size_mm":{{ gd_m.size_mm.value | json }},"shape":{{ gd_m.shape_cut.value | json }},"kind":{{ gd_p.type | json }},"stone_count":{{ gd_count | json }},"vid":{{ gd_p.selected_or_first_available_variant.id | json }}}
       {%- endunless -%}
     {%- endfor -%}
   {%- endif -%}
 {%- endfor -%}
 ]</script>
 {%- assign gd_try = routes.root_url | append: '/pages/try-it-on' | replace: '//', '/' -%}
-<script type="application/json" id="gd-studio-config">{"tryUrl":{{ gd_try | json }}}</script>
+<script type="application/json" id="gd-studio-config">{"tryUrl":{{ gd_try | json }},"dropOpens":{{ settings.drop_opens | json }},"jewelerUrl":"/pages/find-a-jeweler","cartUrl":{{ routes.cart_url | json }},"cartAdd":{{ routes.cart_add_url | append: ".js" | json }}}</script>
 <script src="{{ 'studio-app.js' | asset_url }}" defer></script>
 {%- endif -%}
 {% schema %}

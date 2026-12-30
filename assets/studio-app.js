@@ -52,7 +52,7 @@ function shopStones(id){
     if (!mm){ est = true; mm = ct > 0 ? fromCarat(ct/count, shape, `${p.kind || ''} ${title}`) : [8, 6]; }
     out.push({ n, name:title, ct: ct > 0 ? ct.toFixed(2) : '', cents: +p.cents || 0, price: (+p.cents || 0)/100, priceText: p.price || '',
       L:+mm[0], W:+mm[1], est, pair: count > 1, count, from: p.from === 'tray' ? 'tray' : 'drop', img: absUrl(p.image) || NO_IMG,
-      url: p.url || '', available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1 });
+      url: p.url || '', available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1, vid: p.vid || null });
   });
   return out;
 }
@@ -501,13 +501,14 @@ function render(){
     return `<g class="st${it.k===sel?' sel':''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
       <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none" ${c.hold==='bezel'?'':'filter="url(#shadow)"'}/>
+      ${glintSVG(s, it)}
       ${c.hold==='bezel' ? lipSVG(s,c,P,E) : c.hold==='prong' ? prongSVG(s,c,P,E,it) : ''}
       <rect class="ring" x="${-w/2-.8}" y="${-h/2-.8}" width="${w+1.6}" height="${h+1.6}" rx="1" stroke-width="${vw/400}"/>
     </g>`;
   }).join('');
   $('hint').hidden = state.items.length > 0;
   ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
-  syncDet(); summary(); save();
+  syncDet(); summary(); save(); try{ updatePairs(); }catch(e){}
 }
 /* the Setting panel: changes go to every stone, or just the selected one */
 function syncDet(){
@@ -633,14 +634,16 @@ svg.addEventListener('pointermove', e=>{
   }
   if (pDrag){ pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
   if (!drag) return; const p = toMM(e);
-  drag.it.x = snap(p.x+drag.dx); drag.it.y = snap(p.y+drag.dy); drag.moved = true; drag.it.hang = false;
+  const al = align(drag.it, snap(p.x+drag.dx), snap(p.y+drag.dy));
+  drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false;
   const g = gSt.querySelector(`[data-k="${drag.it.k}"]`); if (g) g.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
+  settle(drag.it, al.hit);
 });
 const pts2 = new Map(); let pan = null;
 const endPan = e=>{ if (pts2.delete(e.pointerId)){ pan = null; if (!pts2.size) save(); } };
 svg.addEventListener('pointerup', endPan); svg.addEventListener('pointercancel', endPan);
 svg.addEventListener('wheel', e=>{ if (!e.ctrlKey && !root.classList.contains('fullMode')) return; e.preventDefault(); const m = toMM(e); zoomAt(Math.exp(e.deltaY*.0015), m.x, m.y); }, {passive:false});
-const endDrag = ()=>{ if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
+const endDrag = ()=>{ gGuide.innerHTML = ''; if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
 svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
 
 /* keyboard on a selected stone */
@@ -880,7 +883,7 @@ $('saveImg').onclick = async ()=>{
     clone.setAttribute('width', W); clone.setAttribute('height', H);
     const st = getComputedStyle(svg); [0,1,2,3].forEach(i=>clone.style.setProperty('--m'+i, st.getPropertyValue('--m'+i)));
     // page-only marks (selection outline, prong handles) rely on the page's CSS: drop them from the picture
-    clone.querySelectorAll('.ring, .ph, [stroke-dasharray]').forEach(e=>e.remove());
+    clone.querySelectorAll('.ring, .ph, [stroke-dasharray], .glint, #guides').forEach(e=>e.remove());
     // inline every picture so the export carries them
     for (const im of clone.querySelectorAll('image')){ const h = im.getAttribute('href'); if (!h.startsWith('data:')) im.setAttribute('href', await toData(h)); }
     // CSS variables don't survive outside the page: write the metal colors in
@@ -1454,6 +1457,220 @@ $('ownAdd').onclick = ()=>{
   if (!kept) $('sumDetail').textContent = 'Added. This browser is full, so it won’t be kept after you leave.';
   own = null; photo = null; handles = null; sbox = null; poly = null; autoPoly = null; eView = null; eSel = -1; $('markWrap').hidden = true; $('editWrap').hidden = true; $('ownFile').value = ''; $('ownCv').getContext('2d').clearRect(0,0,240,180); $('ownMsg').textContent = 'A top-down photo works best.'; calcOwn();
 };
+
+
+/* ---------- light: a soft glint passes over the stones now and then; tilting a phone or moving the pointer moves the sheen ---------- */
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (calm) svg.querySelectorAll('#glint animate').forEach(a=>a.remove());
+let sheenRaf = 0;
+function moveSheen(fx, fy){
+  if (calm || sheenRaf) return;
+  sheenRaf = requestAnimationFrame(()=>{ sheenRaf = 0; const g = $('sheen'); if (!g) return;
+    g.setAttribute('cx', (.2 + .6*Math.max(0, Math.min(1, fx))).toFixed(3)); g.setAttribute('cy', (.15 + .5*Math.max(0, Math.min(1, fy))).toFixed(3)); });
+}
+board.addEventListener('pointermove', e=>{ const r = board.getBoundingClientRect(); moveSheen((e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height); });
+// phones that report their tilt without asking (most Android phones); iPhones keep the passing glint
+addEventListener('deviceorientation', e=>{ if (e.gamma == null) return; moveSheen(.5 + e.gamma/60, .5 + (e.beta - 40)/80); });
+function glintSVG(s, it){ const P = outline(s), w = s.L, h = s.W;
+  return `<clipPath id="gc${it.k}"><path d="${pathOf(P)}"/></clipPath><g class="glint" clip-path="url(#gc${it.k})"><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="url(#sheen)"/><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="url(#glint)"/></g>`; }
+
+/* ---------- a light snap: a stone settles into line with another stone (or the middle of the piece) only when it's
+   within a few pixels, and lets go as soon as it's moved on. "Snap to grid" off turns it off too. ---------- */
+const gGuide = el('g', {id:'guides'}, svg);
+function align(it, x, y){
+  gGuide.innerHTML = '';
+  if (!state.snap) return {x, y, hit:''};
+  const th = 5 * vw / (board.getBoundingClientRect().width || 1);
+  const others = state.items.filter(o=>o.k!==it.k), xs = others.map(o=>o.x), ys = others.map(o=>o.y);
+  if (state.set !== 'tray'){ xs.push(0); }
+  let bx = null, by = null;
+  for (const v of xs) if (Math.abs(v-x) < th && (bx===null || Math.abs(v-x) < Math.abs(bx-x))) bx = v;
+  for (const v of ys) if (Math.abs(v-y) < th && (by===null || Math.abs(v-y) < Math.abs(by-y))) by = v;
+  const sw = vw/500, top = state.cy - vh, bot = state.cy + vh, lft = state.cx - vw, rgt = state.cx + vw;
+  if (bx !== null){ x = bx; el('line', {x1:bx, y1:top, x2:bx, y2:bot, 'stroke-width':sw}, gGuide); }
+  if (by !== null){ y = by; el('line', {x1:lft, y1:by, x2:rgt, y2:by, 'stroke-width':sw}, gGuide); }
+  return {x, y, hit:(bx!==null?'x'+bx:'') + (by!==null?'y'+by:'')};
+}
+function settle(it, hit){
+  // a tiny pulse and tap the moment it lines up, never while it stays lined up
+  if (!hit || drag.hit === hit) { drag.hit = hit; return; }
+  drag.hit = hit; navigator.vibrate?.(6);
+  const g = gSt.querySelector(`[data-k="${it.k}"]`); if (!g || calm) return;
+  g.classList.remove('settle'); void g.getBoundingClientRect(); g.classList.add('settle');
+}
+
+/* ---------- smooth changes: metal colors fade (CSS), and a new setting fades in ---------- */
+function fadeStones(){ if (calm) return; gSt.classList.remove('swap'); void gSt.getBoundingClientRect(); gSt.classList.add('swap'); }
+document.querySelectorAll('input[name=hold], input[name=pw], input[name=pt], input[name=bw], input[name=bh]').forEach(r=>r.addEventListener('change', fadeStones));
+
+/* ---------- pairs well with: three stones in stock that suit the one selected ---------- */
+const colors = new Map();
+function colOf(s){
+  if (colors.has(s.id)) return colors.get(s.id);
+  if (!s.own && !s.trimmed) return null;
+  const i = imgs.get(s.id); if (!i || !i.complete || !i.naturalWidth) return null;
+  try{
+    const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d', {willReadFrequently:true});
+    x.drawImage(i, 0, 0, 24, 24); const d = x.getImageData(0,0,24,24).data; let r=0, g=0, b=0, n=0;
+    for (let k=0; k<d.length; k+=4){ if (d[k+3] < 200) continue; r+=d[k]; g+=d[k+1]; b+=d[k+2]; n++; }
+    if (!n) return null; r/=n; g/=n; b/=n;
+    const mx = Math.max(r,g,b), mn = Math.min(r,g,b), sat = mx ? (mx-mn)/mx : 0; let h = 0;
+    if (mx > mn){ h = mx===r ? ((g-b)/(mx-mn)) % 6 : mx===g ? (b-r)/(mx-mn) + 2 : (r-g)/(mx-mn) + 4; h *= 60; if (h < 0) h += 360; }
+    const o = {h, s:sat, l:(mx+mn)/510}; colors.set(s.id, o); return o;
+  }catch(e){ return null; }
+}
+const hueGap = (a,b)=>{ const d = Math.abs(a-b) % 360; return Math.min(d, 360-d); };
+function pairsFor(s){
+  const placed = new Set(state.items.map(i=>i.sid)), c0 = colOf(s), out = [], used = new Set();
+  const pool = STONES.filter(o=>!o.own && o.available && o.id!==s.id && !placed.has(o.id));
+  const take = (o, why)=>{ if (o && !used.has(o.id)){ used.add(o.id); out.push({o, why}); } };
+  const free = ()=> pool.filter(o=>!used.has(o.id));
+  if (c0){
+    const withC = ()=> free().map(o=>({o, c:colOf(o)})).filter(z=>z.c), plain = c0.s < .2;
+    // same family: the closest color (for a colorless stone, the closest light and dark)
+    take(withC().sort((a,b)=> plain ? (Math.abs(a.c.l-c0.l) + a.c.s) - (Math.abs(b.c.l-c0.l) + b.c.s)
+      : (hueGap(a.c.h,c0.h) + Math.abs(a.c.s-c0.s)*60) - (hueGap(b.c.h,c0.h) + Math.abs(b.c.s-c0.s)*60))[0]?.o, 'Same family');
+    // contrast: across the color wheel (for a colorless stone, the most colorful)
+    take(withC().filter(z=>z.c.s > .2).sort((a,b)=> plain ? b.c.s-a.c.s : Math.abs(160-hueGap(a.c.h,c0.h)) - Math.abs(160-hueGap(b.c.h,c0.h)))[0]?.o, 'Contrast');
+  }
+  // same size: a twin in size and shape, for balance
+  take(free().sort((a,b)=>(Math.abs(a.L-s.L)+Math.abs(a.W-s.W)+(a.shape===s.shape?0:2)) - (Math.abs(b.L-s.L)+Math.abs(b.W-s.W)+(b.shape===s.shape?0:2)))[0], 'Same size');
+  return out.slice(0, 3);
+}
+function updatePairs(){
+  const box = $('pairs'); if (!box) return;
+  const it = selItem(), s = it && byId(it.sid), ps = s ? pairsFor(s) : [];
+  if (!ps.length){ box.hidden = true; box.innerHTML = ''; return; }
+  box.innerHTML = '<span class="pairsT">Pairs well</span>' + ps.map(({o, why})=>`<button type="button" data-id="${esc(o.id)}" aria-label="Add ${esc(o.name)}, ${why.toLowerCase()}"><img alt="" src="${esc(o.src)}"><span><b>${esc(o.name)}</b><i>${why} · ${fmtPrice(o.price)}</i></span></button>`).join('');
+  box.hidden = false;
+}
+$('pairs').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  const s = byId(b.dataset.id), it = selItem(), o = it && byId(it.sid); if (!s) return;
+  add(s, it ? it.x + (o ? o.L/2 : 0) + s.L/2 + 1 : 0, it ? it.y : 0);
+});
+
+/* ---------- finish: a picture of the piece, a card for Instagram, and how to make it real ---------- */
+const METAL_NAME = {yellow:'Yellow gold', white:'White gold', rose:'Rose gold', silver:'Silver'}, HOLD_NAME = {loose:'Loose stones', prong:'Prongs', bezel:'Bezel'};
+const PIECE = {tray:'Layout', ring:'Ring', neck:'Necklace', wrist:'Bracelet', ear:'Earrings'};
+const dropOpen = ()=> !CFG.dropOpens || isNaN(Date.parse(CFG.dropOpens)) || Date.now() >= Date.parse(CFG.dropOpens);
+const dropDay = ()=> CFG.dropOpens ? new Date(CFG.dropOpens).toLocaleDateString('en-US', {month:'short', day:'numeric'}) : '';
+const uniqStones = ()=> [...new Set(state.items.map(i=>byId(i.sid)).filter(Boolean))];
+function finLine(){
+  const u = uniqStones(), holds = new Set(state.items.map(i=>cfgOf(i).hold));
+  const ct = u.reduce((a,s)=>a+(parseFloat(s.ct)||0),0);
+  return [METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
+}
+// the board drawn large, cropped square around the stones, with a soft spotlight
+async function beauty(S){
+  const keep = sel; sel = null; pEdit = false; pSel = -1; render();
+  try{
+    const r = board.getBoundingClientRect(), k = 3, W = Math.round(r.width*k), H = Math.round(r.height*k);
+    const clone = svg.cloneNode(true); clone.setAttribute('width', W); clone.setAttribute('height', H);
+    clone.querySelectorAll('.ring, .ph, [stroke-dasharray], .glint, #grid, #guides').forEach(e=>e.remove());
+    for (const im of clone.querySelectorAll('image')){ const h = im.getAttribute('href'); if (!h.startsWith('data:')) im.setAttribute('href', await toData(h)); }
+    let xml = new XMLSerializer().serializeToString(clone);
+    [0,1,2,3].forEach(i=>{ xml = xml.split(`var(--m${i})`).join(METALS[state.metal][i]); });
+    { const [a,c] = skinAt(Math.max(0,Math.min(9,+state.skin))); xml = xml.split('var(--s0)').join(a).split('var(--s1)').join(c).split('var(--sl)').join(state.skin < 3.5 ? 'rgba(0,0,0,.35)' : '#B98568'); }
+    const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); await im.decode();
+    const full = document.createElement('canvas'); full.width = W; full.height = H; const fx = full.getContext('2d');
+    fx.fillStyle = SETS[state.set].bg; fx.fillRect(0,0,W,H); fx.drawImage(im,0,0,W,H);
+    // square around the stones, with room to breathe
+    const vb = svg.viewBox.baseVal, px = W/vb.width; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
+    state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
+    let side = Math.min(W, H, Math.max((x1-x0)*1.8, (y1-y0)*1.8, 26)*px);
+    let sx = ((x0+x1)/2 - vb.x)*px - side/2, sy = ((y0+y1)/2 - vb.y)*px - side/2;
+    sx = Math.max(0, Math.min(W-side, sx)); sy = Math.max(0, Math.min(H-side, sy));
+    const out = document.createElement('canvas'); out.width = out.height = S; const ox = out.getContext('2d');
+    ox.imageSmoothingQuality = 'high'; ox.drawImage(full, sx, sy, side, side, 0, 0, S, S);
+    const g = ox.createRadialGradient(S/2, S*.46, S*.22, S/2, S/2, S*.78);
+    g.addColorStop(0, 'rgba(255,248,240,.06)'); g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,12,10,.38)');
+    ox.fillStyle = g; ox.fillRect(0, 0, S, S);
+    return out;
+  } finally { sel = keep; render(); }
+}
+let finCv = null;
+const finDlg = $('finDlg');
+function closeFin(){ finDlg.hidden = true; $('finBtn').focus(); }
+$('finBtn').onclick = async ()=>{
+  if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
+  finDlg.hidden = false; $('finMsg').textContent = ''; $('finImg').removeAttribute('src'); $('finLine').textContent = finLine();
+  $('finT').textContent = 'Your ' + (PIECE[state.set] || 'piece').toLowerCase();
+  bagState(); $('finX').focus();
+  try{ finCv = await beauty(1080); $('finImg').src = finCv.toDataURL('image/jpeg', .9); }
+  catch(e){ finCv = null; $('finMsg').textContent = 'Couldn’t draw the picture'; }
+};
+$('finX').onclick = closeFin;
+finDlg.addEventListener('keydown', e=>{ if (e.key==='Escape') closeFin(); });
+finDlg.addEventListener('click', e=>{ if (e.target===finDlg) closeFin(); });
+// a story-sized card: the piece, what it's made of, and where it was made
+function wrapText(x, text, maxW){ const words = text.split(' '), lines = []; let l = ''; for (const w of words){ const t = l ? l + ' ' + w : w; if (x.measureText(t).width > maxW && l){ lines.push(l); l = w; } else l = t; } if (l) lines.push(l); return lines; }
+async function storyCard(){
+  if (!finCv) finCv = await beauty(1080);
+  try{ await Promise.all(['64px Gloock', '40px Marcellus'].map(f=>document.fonts.load(f))); }catch(e){}
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#F2A097'); bg.addColorStop(.55, '#F5CDBB'); bg.addColorStop(1, '#F6E9DD');
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#2B1F1B'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.font = '44px Marcellus, serif'; x.fillText('THE GEM DUNBAR', W/2, 190);
+  const pad = 70, S = W - pad*2, top = 280, rad = 40;
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(pad, top, S, S, rad) : x.rect(pad, top, S, S); x.clip(); x.drawImage(finCv, pad, top, S, S); x.restore();
+  const names = uniqStones().map(s=>s.name), title = names.length > 3 ? names.slice(0,2).join(', ') + ` + ${names.length-2} more` : names.length > 1 ? names.slice(0,-1).join(', ') + ' & ' + names[names.length-1] : (names[0] || 'My stones');
+  x.font = '72px Gloock, Georgia, serif'; let y = top + S + 130;
+  for (const line of wrapText(x, title, W - 160).slice(0, 2)){ x.fillText(line, W/2, y); y += 86; }
+  x.font = '38px Marcellus, serif'; x.fillStyle = '#5B4840'; x.fillText(finLine(), W/2, y + 10);
+  x.font = '34px Marcellus, serif'; x.fillStyle = '#2B1F1B'; x.fillText('Laid out at ' + location.host.replace(/^www\./, ''), W/2, H - 120);
+  return c;
+}
+$('finIg').onclick = async ()=>{
+  $('finMsg').textContent = 'Making your card…';
+  try{
+    const c = await storyCard(), blob = await new Promise(ok=>c.toBlob(ok, 'image/jpeg', .92));
+    const file = new File([blob], 'gem-dunbar-design.jpg', {type:'image/jpeg'});
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file]}); $('finMsg').textContent = ''; return; }catch(e){ if (e.name === 'AbortError'){ $('finMsg').textContent = ''; return; } }
+    }
+    download(blob, 'gem-dunbar-design.jpg'); $('finMsg').textContent = 'Saved. Post it to your story from your photos.';
+  }catch(e){ $('finMsg').textContent = 'Couldn’t make the card'; }
+};
+// make it real, step 1: the stones into the bag
+function bagPlan(){
+  const shop = uniqStones().filter(s=>!s.own), open = dropOpen();
+  return { ok: shop.filter(s=>s.available && s.vid && (s.from!=='drop' || open)), sold: shop.filter(s=>!s.available), wait: shop.filter(s=>s.available && s.from==='drop' && !open), mine: uniqStones().filter(s=>s.own) };
+}
+function bagState(){
+  const p = bagPlan(), b = $('finBag'), notes = [];
+  if (p.wait.length) notes.push(`${p.wait.map(s=>s.name).join(', ')} ${p.wait.length>1?'open':'opens'} ${dropDay()}.`);
+  if (p.sold.length) notes.push(`${p.sold.map(s=>s.name).join(', ')} ${p.sold.length>1?'have':'has'} sold.`);
+  if (p.mine.length) notes.push(`Bring your own stone${p.mine.length>1?'s':''} to the jeweler.`);
+  $('finBagNote').textContent = notes.join(' ');
+  b.hidden = !p.ok.length; b.disabled = false; b.textContent = `Add ${p.ok.length > 1 ? p.ok.length + ' stones' : 'the stone'} to bag`;
+}
+$('finBag').onclick = async ()=>{
+  const b = $('finBag'), p = bagPlan(); if (!p.ok.length) return; b.disabled = true; b.textContent = 'Adding…';
+  try{
+    const cart = await (await fetch('/cart.js', {headers:{Accept:'application/json'}})).json();
+    const have = new Set((cart.items||[]).map(i=>i.variant_id)), need = p.ok.filter(s=>!have.has(+s.vid));
+    if (need.length){
+      const r = await fetch(CFG.cartAdd || '/cart/add.js', {method:'POST', headers:{'Content-Type':'application/json', Accept:'application/json'}, body: JSON.stringify({items: need.map(s=>({id:+s.vid, quantity:1}))})});
+      if (!r.ok) throw new Error('add');
+    }
+    b.textContent = 'In your bag'; $('finMsg').innerHTML = `<a href="${esc(CFG.cartUrl || '/cart')}">View your bag</a>`;
+  }catch(e){ b.disabled = false; b.textContent = 'Try again'; $('finMsg').textContent = 'Couldn’t add them. One may have just sold.'; }
+};
+// step 2: a jeweler near them
+$('finZip').addEventListener('submit', e=>{
+  e.preventDefault(); const z = $('finZipIn').value.trim();
+  if (!/^\d{5}$/.test(z)){ $('finMsg').textContent = 'Zip codes are five numbers, like 92103.'; $('finZipIn').focus(); return; }
+  location.href = (CFG.jewelerUrl || '/pages/find-a-jeweler') + '?zip=' + z;
+});
+// step 3: the design, to show the jeweler
+$('finLink').onclick = async ()=>{
+  const u = SHARE_BASE + await pack(designOf());
+  try{ await navigator.clipboard.writeText(u); $('finMsg').textContent = 'Design link copied. Send it to your jeweler with the picture.'; }
+  catch(e){ $('finMsg').textContent = u; }
+};
+$('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-piece.jpg'), 'image/jpeg', .92); };
 
 drawList(); fillSaved();
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());

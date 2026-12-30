@@ -270,4 +270,7 @@ sel.addEventListener('change', function () {
   var picks = list.filter(function (j) { return j.state === sel.value; }).sort(function (a, b) { return a.region.localeCompare(b.region) || a.name.localeCompare(b.name); });
   show(picks, STATE_NAMES[sel.value], picks.length + (picks.length === 1 ? ' jeweler' : ' jewelers') + ', sorted by area.');
 });
+// a zip in the link (from the Studio's "Make it real") searches right away
+var z0 = new URLSearchParams(location.search).get('zip');
+if (z0 && /^\d{5}$/.test(z0)) { form.elements.zip.value = z0; form.dispatchEvent(new Event('submit', { cancelable: true })); }
 })();
