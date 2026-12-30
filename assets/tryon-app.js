@@ -1119,7 +1119,7 @@ function draw(){
     t = {kind:m, x:lerp(mcp[0],pip[0],.56), y:lerp(mcp[1],pip[1],.56), a:Math.atan2(pip[1]-mcp[1],pip[0]-mcp[0]), ppm:fingerPx/fingerMm(), span:fingerPx};
   } else if (m==='wrist'){
     const w0=P(0), m9=P(9), fingerPx=(dist(P(13),P(9))+dist(P(13),P(17)))/2*.88;
-    t = {kind:m, x:w0[0]+(w0[0]-m9[0])*.18, y:w0[1]+(w0[1]-m9[1])*.18, a:Math.atan2(m9[1]-w0[1],m9[0]-w0[0])+Math.PI/2, ppm:fingerPx/fingerMm(), span:dist(P(5),P(17))*1.15};
+    t = {kind:m, x:w0[0]+(w0[0]-m9[0])*.18, y:w0[1]+(w0[1]-m9[1])*.18, a:Math.atan2(m9[1]-w0[1],m9[0]-w0[0])+Math.PI/2, ppm:fingerPx/fingerMm(), span:dist(P(5),P(17))*.92}; // the wrist is a little narrower than the index-to-pinky knuckles
   } else {
     const iris = (dist(P(469),P(471)) + dist(P(474),P(476)))/2;
     const chin=P(152), top=P(10), len=dist(chin,top), ux=(chin[0]-top[0])/len, uy=(chin[1]-top[1])/len;
@@ -1134,7 +1134,7 @@ function draw(){
     band(ctx, s.x-px*half, s.y-py*half, s.x+px*half, s.y+py*half, Math.max(2,ppm*2));
     gem(ctx, s.x, s.y, ppm, s.a);
   } else if (m==='wrist'){
-    const half=s.span*.6;
+    const half=s.span*.5;  // edge to edge of the wrist, no further
     band(ctx, s.x-cx*half, s.y-sy*half, s.x+cx*half, s.y+sy*half, Math.max(1.5,ppm*1.1));
     gem(ctx, s.x, s.y, ppm, s.a);
   } else if (m==='neck'){
