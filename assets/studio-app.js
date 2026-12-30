@@ -420,56 +420,102 @@ function drawHand(g, id){
   digit(HAND.T, 't', [-14,2], .08);
   ['pinky','index','ring','middle'].forEach(k=>digit(HAND.F[k], k));
 }
-/* ---------- ring stacks: up to three rings on one finger; each stone belongs to one ring ---------- */
-const MAX_RINGS = 3;
-const rings = ()=> state.rings && state.rings.length ? state.rings : [{y:0, band:state.band ?? 2}];
+/* ---------- ring stacks: up to three rings, each on its own finger (or stacked on one), each stone on one ring ---------- */
+const MAX_RINGS = 3, FINGER_NAME = {index:'Index', middle:'Middle', ring:'Ring finger', pinky:'Pinky'};
+const rings = ()=> state.rings && state.rings.length ? state.rings : [{y:0, band:state.band ?? 2, finger:state.finger, size:state.ringSize}];
+const fingerOf = r=> HAND.F[r.finger] ? r.finger : (HAND.F[state.finger] ? state.finger : 'ring');
+const sizeOf = r=> +(r.size ?? state.ringSize ?? 6.5);
+const fdOf = r=> 11.63 + 0.8128*sizeOf(r);
 const ringOf = it=> Math.min(it.ring || 0, rings().length - 1);
 const stacked = ()=> state.set==='ring' && rings().length > 1;
+const spread = ()=> state.set==='ring' && new Set(rings().map(fingerOf)).size > 1;
+// where each finger's ring line sits on the board, and which way the finger leans.
+// One finger in use: that finger points straight up with its ring line at (0, 0), as always.
+// Fingers apart: the whole hand stands upright, centered on the fingers in use.
+const ringPt = F=>{ const a = F.lean*Math.PI/180; return [F.kx + Math.sin(a)*HAND.RING, F.ky - Math.cos(a)*HAND.RING]; };
+function frames(){
+  const R = rings(), ref = R[0], F0 = HAND.F[fingerOf(ref)], sc = fdOf(ref)/F0.d, used = [...new Set(R.map(fingerOf))], out = {};
+  if (used.length === 1){ out[used[0]] = {o:[0,0], ang:0}; return {sc, used, out, hand:`scale(${sc}) rotate(${-F0.lean}) translate(${-ringPt(F0)[0]} ${-ringPt(F0)[1]})`}; }
+  const P = used.map(k=>ringPt(HAND.F[k])), C = [P.reduce((a,p)=>a+p[0],0)/P.length, P.reduce((a,p)=>a+p[1],0)/P.length];
+  used.forEach((k,j)=>{ out[k] = {o:[(P[j][0]-C[0])*sc, (P[j][1]-C[1])*sc], ang:HAND.F[k].lean}; });
+  return {sc, used, out, hand:`scale(${sc}) translate(${-C[0]} ${-C[1]})`};
+}
+const rot = (x,y,deg)=>{ const a = deg*Math.PI/180, c = Math.cos(a), s = Math.sin(a); return [x*c - y*s, x*s + y*c]; };
+// a ring's center on the board, and the finger's lean there
+function ringAt(i, FR = frames()){ const r = rings()[i], f = FR.out[fingerOf(r)] || {o:[0,0], ang:0}, d = rot(0, r.y, f.ang); return {x:f.o[0]+d[0], y:f.o[1]+d[1], ang:f.ang}; }
+// a point in a ring's own frame (u across the finger, v along it, v negative toward the tip) and back
+const toRing = (i, x, y, FR)=>{ const c = ringAt(i, FR), d = rot(x - c.x, y - c.y, -c.ang); return d; };
+const fromRing = (i, u, v, FR)=>{ const c = ringAt(i, FR), d = rot(u, v, c.ang); return [c.x + d[0], c.y + d[1]]; };
+// when a ring changes finger (or the view switches between one finger and several), carry its stones along
+function moveRings(change){
+  const FR0 = frames(), was = spread(), loc = state.items.map(it=>{ const i = ringOf(it), [u,v] = toRing(i, it.x, it.y, FR0); return {it, i, u, v, a:ringAt(i, FR0).ang}; });
+  change();
+  const FR1 = frames();
+  loc.forEach(({it, i, u, v, a})=>{ const [x,y] = fromRing(i, u, v, FR1); it.x = +x.toFixed(2); it.y = +y.toFixed(2); it.r = (((it.r||0) + ringAt(i, FR1).ang - a) % 360 + 360) % 360; });
+  if (was !== spread()) fitRings();
+}
+function fitRings(){
+  if (spread()){
+    const FR = frames(), C = rings().map((_,i)=>ringAt(i, FR)), xs = C.map(c=>c.x), ys = C.map(c=>c.y);
+    state.cx = (Math.min(...xs) + Math.max(...xs))/2; state.cy = (Math.min(...ys) + Math.max(...ys))/2 - 6;
+    state.zoom = Math.max(120, Math.min(260, Math.round((Math.max(...xs) - Math.min(...xs))*1.8 + 70)));
+  } else { state.cx = 0; state.cy = SETS.ring.cy; state.zoom = SETS.ring.zoom; }
+  $('zoom').value = Math.round(state.zoom); view();
+}
 const gBands = (()=>{ const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'bands'; gBack.after(g); return g; })();
 function drawBands(){
   gBands.innerHTML = '';
   if (state.set !== 'ring') return;
-  const fd = 11.63 + 0.8128*state.ringSize, R = rings(), many = R.length > 1;
+  const R = rings(), many = R.length > 1, FR = frames();
   R.forEach((r,i)=>{
-    el('rect',{x:-fd/2-.6, y:r.y-r.band/2, width:fd+1.2, height:r.band, rx:r.band/2, fill:'url(#band)', opacity: many && i!==(state.ringSel||0) ? .8 : 1},gBands);
-    // a wider strip you can grab to slide the ring along the finger (only once there's more than one)
-    if (many) el('rect',{class:'rband', 'data-ring':i, x:-fd/2-3, y:r.y-Math.max(3, r.band/2+1.5), width:fd+6, height:Math.max(6, r.band+3), fill:'transparent'},gBands);
+    const c = ringAt(i, FR), fd = fdOf(r), g = el('g',{transform:`translate(${c.x.toFixed(2)} ${c.y.toFixed(2)}) rotate(${c.ang})`},gBands);
+    el('rect',{x:-fd/2-.6, y:-r.band/2, width:fd+1.2, height:r.band, rx:r.band/2, fill:'url(#band)', opacity: many && i!==(state.ringSel||0) ? .8 : 1},g);
+    // a wider strip you can grab to slide the ring along its finger (only once there's more than one)
+    if (many) el('rect',{class:'rband', 'data-ring':i, x:-fd/2-3, y:-Math.max(3, r.band/2+1.5), width:fd+6, height:Math.max(6, r.band+3), fill:'transparent'},g);
   });
 }
 function ringsUI(){
   const row = $('ringsRow'); if (!row) return;
   row.hidden = state.set !== 'ring';
   const R = rings(), cur = Math.min(state.ringSel || 0, R.length-1); state.ringSel = cur;
-  $('ringTabs').innerHTML = R.length > 1 ? R.map((r,i)=>`<button type="button" class="pill" data-ring="${i}" aria-pressed="${i===cur}">Ring ${i+1}</button>`).join('') : '';
+  const apart = new Set(R.map(fingerOf)).size > 1;
+  $('ringTabs').innerHTML = R.length > 1 ? R.map((r,i)=>`<button type="button" class="pill" data-ring="${i}" aria-pressed="${i===cur}">Ring ${i+1}${apart ? ' · ' + FINGER_NAME[fingerOf(r)] : ''}</button>`).join('') : '';
   $('ringAdd').hidden = R.length >= MAX_RINGS;
   $('ringDel').hidden = R.length < 2;
-  $('bandW').value = String(R[cur].band);
+  $('bandW').value = String(R[cur].band); $('fingerSel').value = fingerOf(R[cur]); $('ringSize').value = String(sizeOf(R[cur]));
 }
 function pickRing(i){ state.ringSel = i; ringsUI(); drawBands(); render(); save(); }
 $('ringTabs').addEventListener('click', e=>{ const b = e.target.closest('[data-ring]'); if (b){ sel = null; pickRing(+b.dataset.ring); } });
+// every ring carries its own finger and size once there's more than one
+const fullRings = ()=> rings().map(r=>({...r, finger:fingerOf(r), size:sizeOf(r)}));
 $('ringAdd').onclick = ()=>{
-  const R = rings().map(r=>({...r})); if (R.length >= MAX_RINGS) return;
+  const R = fullRings(); if (R.length >= MAX_RINGS) return;
   pushUndo();
-  // the new ring goes just above everything already on the finger, toward the fingertip
-  const top = Math.min(...R.map(r=>r.y - r.band/2), ...state.items.filter(()=>true).map(i=>{ const s = byId(i.sid); return s ? i.y - Math.max(s.L, s.W)/2 : 0; }));
-  const band = R[R.length-1].band;
-  R.push({y: +Math.max(-30, top - 2 - band/2).toFixed(1), band});
+  // the new ring goes on the same finger as the one picked, just above everything already on that finger
+  const base = R[Math.min(state.ringSel||0, R.length-1)], k = base.finger, FR = frames();
+  const same = R.map((r,i)=>({r,i})).filter(o=>o.r.finger===k);
+  const tops = [...same.map(o=>o.r.y - o.r.band/2), ...state.items.filter(it=>R[ringOf(it)].finger===k).map(it=>{ const s = byId(it.sid), i = ringOf(it); return s ? toRing(i, it.x, it.y, FR)[1] + R[i].y - Math.max(s.L, s.W)/2 : 0; })];
+  R.push({y: +Math.max(-30, Math.min(...tops) - 2 - base.band/2).toFixed(1), band:base.band, finger:k, size:base.size});
   state.rings = R; sel = null; state.ringSel = R.length - 1;
   ringsUI(); drawBands(); render(); save();
-  $('sumDetail').textContent = 'Ring added. New stones go on it; drag its band to slide it.';
+  $('sumDetail').textContent = 'Ring added. New stones go on it. Pick a finger for it, or drag its band to slide it.';
 };
 $('ringFlip').onclick = ()=>{
-  // turn the chosen ring around on the finger: its stones swap sides and ends
-  const i = state.ringSel || 0, ry = rings()[i].y, its = state.items.filter(it=>ringOf(it)===i); if (!its.length) return;
-  pushUndo(); its.forEach(it=>{ it.x = +(-it.x).toFixed(2); it.y = +(2*ry - it.y).toFixed(2); it.r = ((it.r||0) + 180) % 360; });
+  // turn the chosen ring around on its finger: its stones swap sides and ends
+  const i = state.ringSel || 0, c = ringAt(i), its = state.items.filter(it=>ringOf(it)===i); if (!its.length) return;
+  pushUndo(); its.forEach(it=>{ it.x = +(2*c.x - it.x).toFixed(2); it.y = +(2*c.y - it.y).toFixed(2); it.r = ((it.r||0) + 180) % 360; });
   render(); save();
 };
 $('ringDel').onclick = ()=>{
   const R = rings(); if (R.length < 2) return;
   const i = state.ringSel || 0; pushUndo();
-  state.items = state.items.filter(it=>ringOf(it)!==i).map(it=> (it.ring||0) > i ? {...it, ring:it.ring-1} : it);
-  state.rings = R.filter((_,j)=>j!==i); if (state.rings.length === 1) state.band = state.rings[0].band;
-  state.ringSel = Math.max(0, i-1); sel = null; ringsUI(); drawBands(); render(); save();
+  moveRings(()=>{
+    state.items = state.items.filter(it=>ringOf(it)!==i);
+    const keep = R.filter((_,j)=>j!==i);
+    state.items.forEach(it=>{ if ((it.ring||0) > i) it.ring--; });
+    state.rings = keep; state.band = keep[0].band; state.finger = fingerOf(keep[0]); state.ringSize = sizeOf(keep[0]);
+  });
+  state.ringSel = Math.max(0, i-1); sel = null; ringsUI(); drawBack(); render(); save();
 };
 function drawBack(){
   gBack.innerHTML = ''; drawBands();
@@ -480,13 +526,9 @@ function drawBack(){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'url(#velvetP)'},gBack);
   } else if (s==='ring'){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F3E6DA'},gBack);
-    // finger as wide as the ring size's inside diameter; the band wraps slightly past it
-    const fd = 11.63 + 0.8128*state.ringSize, bw = state.band;
-    // the whole hand (back of a right hand, fingers up), scaled so the chosen finger is as wide as the ring size,
-    // turned so that finger points straight up, with the ring line at y = 0
-    const pick = HAND.F[state.finger] ? state.finger : 'ring', F = HAND.F[pick], sc = fd/F.d;
-    const a = F.lean*Math.PI/180, rx = F.kx + Math.sin(a)*HAND.RING, ry = F.ky - Math.cos(a)*HAND.RING;
-    drawHand(el('g',{transform:`scale(${sc}) rotate(${-F.lean}) translate(${-rx} ${-ry})`},gBack), 'r');
+    // the whole hand (back of a right hand), scaled so the first ring's finger is as wide as its ring size: with one
+    // finger in use it's turned so that finger points straight up; with rings on several fingers it stands upright
+    drawHand(el('g',{transform:frames().hand},gBack), 'r');
   } else if (s==='neck'){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F1E2D6'},gBack);
     // neck, shoulders and collarbones, life size (front view; the base of the neck is at y = 0)
@@ -796,16 +838,18 @@ function add(s, x=0, y=0, dropped=false){
   let onRing = 0;
   if (state.set==='ring'){
     const R = rings();
-    if (dropped){ let bd = 1e9; R.forEach((r,i)=>{ const d = Math.abs(r.y - y); if (d < bd){ bd = d; onRing = i; } }); }
+    const FR = frames();
+    if (dropped){ let bd = 1e9; R.forEach((r,i)=>{ const c = ringAt(i, FR), d = Math.hypot(c.x - x, c.y - y); if (d < bd){ bd = d; onRing = i; } }); }
     else {
-      onRing = Math.min(state.ringSel||0, R.length-1); x = 0;
-      // the first stone on a new ring: move the ring so the stone clears the rings already below it
+      onRing = Math.min(state.ringSel||0, R.length-1);
+      // the first stone on a new ring: move the ring so the stone clears the rings below it on the same finger
       if (R.length > 1 && !state.items.some(i=>ringOf(i)===onRing)){
-        const others = state.items.filter(i=>ringOf(i)!==onRing).map(i=>{ const o = byId(i.sid); return o ? i.y - (i.r%180 ? o.L : o.W)/2 : 0; });
-        const top = Math.min(...others, ...R.filter((_,j)=>j!==onRing).map(r=>r.y - r.band/2));
-        state.rings[onRing].y = +Math.max(-30, Math.min(R[onRing].y, top - 1 - s.W/2)).toFixed(1); drawBands();
+        const k = fingerOf(R[onRing]);
+        const others = state.items.filter(i=>ringOf(i)!==onRing && fingerOf(R[ringOf(i)])===k).map(i=>{ const o = byId(i.sid), j = ringOf(i); return o ? toRing(j, i.x, i.y, FR)[1] + R[j].y - (i.r%180 ? o.L : o.W)/2 : 0; });
+        const top = Math.min(...others, ...R.filter((r,j)=>j!==onRing && fingerOf(r)===k).map(r=>r.y - r.band/2));
+        if (isFinite(top)){ state.rings[onRing].y = +Math.max(-30, Math.min(R[onRing].y, top - 1 - s.W/2)).toFixed(1); drawBands(); }
       }
-      y = R[onRing].y;
+      const c = ringAt(onRing); x = c.x; y = c.y;
     }
   }
   // find the nearest open spot, spiraling out, so stones don't pile up
@@ -813,7 +857,7 @@ function add(s, x=0, y=0, dropped=false){
   const mates = state.set==='ring' ? state.items.filter(i=>ringOf(i)===onRing) : state.items;
   const free = (px,py,r)=>mates.every(i=>{ const o=byId(i.sid); return !o || Math.hypot(i.x-px,i.y-py) > r + rad(o) + .8; });
   if (state.set==='ring' && !dropped && mates.length){
-    for (let d=0; d<40; d+=.5){ for (const px of [d, -d]){ if (mates.every(i=>{ const o=byId(i.sid); return !o || Math.abs(i.x-px) > s.L/2 + (i.r%180 ? o.W : o.L)/2 + .6 || Math.abs(i.y-y) > s.W/2 + (i.r%180 ? o.L : o.W)/2; })){ x = px; d = 99; break; } } }
+    const x0 = x; for (let d=0; d<40; d+=.5){ for (const px of [x0 + d, x0 - d]){ if (mates.every(i=>{ const o=byId(i.sid); return !o || Math.abs(i.x-px) > s.L/2 + (i.r%180 ? o.W : o.L)/2 + .6 || Math.abs(i.y-y) > s.W/2 + (i.r%180 ? o.L : o.W)/2; })){ x = px; d = 99; break; } } }
   }
   if (!dropped && (state.set==='neck' || state.set==='wrist') && state.items.length){ const last = state.items[state.items.length-1]; x = last.x; y = last.y; }
   const r0 = rad(s); let best = null;
@@ -837,7 +881,7 @@ svg.addEventListener('pointerdown', e=>{
   if (rb && !e.target.closest('.st')){
     const i = +rb.dataset.ring; pushUndo(); svg.setPointerCapture(e.pointerId);
     if (i !== (state.ringSel||0)){ state.ringSel = i; ringsUI(); render(); }
-    ringDrag = {i, py: toMM(e).y, y0: rings()[i].y, its: state.items.filter(it=>ringOf(it)===i).map(it=>[it, it.y]), moved:false};
+    const p0 = toMM(e); ringDrag = {i, p0, y0: rings()[i].y, ang: ringAt(i).ang, its: state.items.filter(it=>ringOf(it)===i).map(it=>[it, it.x, it.y]), moved:false};
     sel = null; markSel(); drawBands(); return;
   }
   const g = e.target.closest('.st');
@@ -856,8 +900,9 @@ svg.addEventListener('pointerdown', e=>{
 });
 svg.addEventListener('pointermove', e=>{
   if (ringDrag){
-    const R = state.rings, d = toMM(e).y - ringDrag.py, ny = Math.max(-30, Math.min(10, ringDrag.y0 + d)), dy = ny - ringDrag.y0;
-    R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, y])=>{ it.y = +(y + dy).toFixed(2); }); ringDrag.moved = true;
+    const R = state.rings, p = toMM(e), a = ringDrag.ang*Math.PI/180, ax = -Math.sin(a), ay = Math.cos(a);   // along the finger
+    const d = (p.x - ringDrag.p0.x)*ax + (p.y - ringDrag.p0.y)*ay, ny = Math.max(-30, Math.min(10, ringDrag.y0 + d)), dv = ny - ringDrag.y0;
+    R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, x, y])=>{ it.x = +(x + dv*ax).toFixed(2); it.y = +(y + dv*ay).toFixed(2); }); ringDrag.moved = true;
     drawBands(); render(); return;
   }
   if (pts2.has(e.pointerId)){
@@ -998,11 +1043,17 @@ function fitNote(){
   const sl = state.brace - state.wrist; $('fitNote').hidden = false;
   $('fitNote').textContent = sl < .25 ? 'Too tight: go at least ½" over the wrist' : sl <= .6 ? 'Snug fit' : sl <= 1.1 ? 'Comfortable fit' : 'Loose fit';
 }
-document.querySelectorAll('input[name=set]').forEach(r=>r.addEventListener('change',()=>{ state.set=radio('set'); state.zoom=SETS[state.set].zoom; state.cx=0; state.cy=SETS[state.set].cy; $('zoom').value=state.zoom; ringUI(); hangOnChain(); view(); neckView(); wristView(); render(); }));
+document.querySelectorAll('input[name=set]').forEach(r=>r.addEventListener('change',()=>{ state.set=radio('set'); state.zoom=SETS[state.set].zoom; state.cx=0; state.cy=SETS[state.set].cy; $('zoom').value=state.zoom; ringUI(); if (spread()) fitRings(); hangOnChain(); view(); neckView(); wristView(); render(); }));
 $('ringSize').innerHTML = Array.from({length:21},(_,i)=>3+i*.5).map(v=>`<option value="${v}">${v}  (${(11.63+0.8128*v).toFixed(1)} mm)</option>`).join('');
 $('ringSize').value = '6.5';
-$('ringSize').addEventListener('change',()=>{ state.ringSize=+$('ringSize').value; drawBack(); save(); });
-$('fingerSel').addEventListener('change',()=>{ state.finger=$('fingerSel').value; drawBack(); save(); });
+function setRing(k, v){
+  if (!(state.rings && state.rings.length > 1)){ if (k==='finger') state.finger = v; else state.ringSize = v; if (state.rings) state.rings[0][k] = v; drawBack(); render(); save(); return; }
+  pushUndo(); const i = state.ringSel || 0;
+  moveRings(()=>{ state.rings = fullRings(); state.rings[i][k] = v; if (!i){ if (k==='finger') state.finger = v; else state.ringSize = v; } });
+  ringsUI(); drawBack(); render(); save();
+}
+$('ringSize').addEventListener('change',()=>setRing('size', +$('ringSize').value));
+$('fingerSel').addEventListener('change',()=>setRing('finger', $('fingerSel').value));
 $('bandW').addEventListener('change',()=>{ const v = +$('bandW').value;
   if (state.rings && state.rings.length > 1){ state.rings[state.ringSel||0].band = v; if (!(state.ringSel||0)) state.band = v; } else { state.band = v; if (state.rings) state.rings[0].band = v; }
   drawBands(); save(); });
@@ -1210,7 +1261,9 @@ function specText(){
   const M = {yellow:'14k yellow gold', white:'14k white gold', rose:'14k rose gold', silver:'sterling silver'}, its = state.items.map(i=>({i, s:byId(i.sid)})).filter(o=>o.s);
   const CH = {cable:'cable', box:'box', rope:'rope', snake:'snake', figaro:'figaro', paperclip:'paperclip'};
   const FN = ({index:'index',middle:'middle',ring:'ring',pinky:'little'})[state.finger||'ring'];
-  const piece = stacked() ? `Ring stack of ${rings().length}, US size ${state.ringSize}, for the ${FN} finger (${rings().map((r,i)=>`ring ${i+1}: ${r.band} mm band`).join('; ')})`
+  const FNm = {index:'index',middle:'middle',ring:'ring',pinky:'little'};
+  const piece = spread() ? `${rings().length} rings on different fingers (${rings().map((r,i)=>`ring ${i+1}: ${FNm[fingerOf(r)]} finger, US size ${sizeOf(r)}, ${r.band} mm band`).join('; ')})`
+    : stacked() ? `Ring stack of ${rings().length}, US size ${sizeOf(rings()[0])}, for the ${FNm[fingerOf(rings()[0])]} finger (${rings().map((r,i)=>`ring ${i+1}: ${r.band} mm band`).join('; ')})`
     : state.set==='ring' ? `Ring, US size ${state.ringSize}, ${state.band} mm band, for the ${FN} finger`
     : state.set==='neck' ? `Necklace, ${state.neckLen}" ${CH[state.chain]} chain, ${state.chainW} mm`
     : state.set==='wrist' ? `Bracelet, ${fr(state.brace)}" ${CH[state.bChain]} chain, ${state.bW} mm (for a ${fr(state.wrist)}" wrist)`
@@ -1244,7 +1297,13 @@ $('shareBtn').onclick = openShare;
 // open this design on the try-on page, and bring every layout saved here along with it, so try-on can show them all
 const TRY_BASE = (CFG.tryUrl || '/pages/try-it-on') + '#s=';
 const designFrom = st=>{ const d = {}; KEEP.forEach(k=>d[k]=st[k]); d.hold = st.hold;
-  d.items = (st.items||[]).filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st:c,pr,ring})=>({sid,x,y,r,...(c?{st:c}:{}),...(pr?{pr}:{}),...(ring?{ring}:{})})); return d; };
+  d.items = (st.items||[]).filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st:c,pr,ring})=>({sid,x,y,r,...(c?{st:c}:{}),...(pr?{pr}:{}),...(ring?{ring}:{})}));
+  // rings on different fingers: try-on puts each one on its own finger, so send each ring's stones around its own center
+  const keep = state; state = {...state, ...st};
+  try{ if (spread()){ const FR = frames();
+    d.parts = rings().map((r,i)=>({finger:fingerOf(r), size:sizeOf(r), band:r.band, items:d.items.filter(it=>Math.min(it.ring||0, rings().length-1)===i).map(it=>{ const [u,v] = toRing(i, it.x, it.y, FR); return {...it, x:+u.toFixed(2), y:+v.toFixed(2), r:(((it.r||0) - ringAt(i, FR).ang) % 360 + 360) % 360}; })})).filter(p=>p.items.length);
+  } } finally { state = keep; }
+  return d; };
 $('tryBtn').onclick = ()=>{
   const saved = getSaved().map(l=>({name:l.name, d:designFrom(l.state)})).filter(l=>l.d.items.length);
   if (!state.items.length && !saved.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
@@ -1830,7 +1889,7 @@ const uniqStones = ()=> [...new Set(state.items.map(i=>byId(i.sid)).filter(Boole
 function finLine(){
   const u = uniqStones(), holds = new Set(state.items.map(i=>cfgOf(i).hold));
   const ct = u.reduce((a,s)=>a+(parseFloat(s.ct)||0),0);
-  return [stacked() ? `Stack of ${rings().length}` : '', METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
+  return [spread() ? `${rings().length} rings` : stacked() ? `Stack of ${rings().length}` : '', METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
 }
 // the board drawn large, cropped square around the stones, with a soft spotlight
 async function beauty(S){
