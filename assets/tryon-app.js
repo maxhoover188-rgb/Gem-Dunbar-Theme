@@ -336,6 +336,7 @@ function pickDesign(s){
   // match the Studio: where it's worn and the ring size
   const d = s.src, w = where(d);
   if (w){ const r = document.getElementById('m-'+w); if (r && !r.checked){ r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } }
+  if (d.finger){ const fr = document.getElementById('f-'+d.finger); if (fr) fr.checked = true; smooth = null; }
   if (d.ringSize && [...sel.options].some(o=>+o.value===+d.ringSize)){ sel.value = String(d.ringSize); updateSize(); }
 }
 const unb64u = s=> Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
@@ -377,6 +378,7 @@ function updateSize(){ $('sizeNote').textContent = `Finger about ${fingerMm().to
 sel.addEventListener('change', updateSize);
 
 const mode = () => document.querySelector('input[name=mode]:checked').value;
+const finger = () => document.querySelector('input[name=finger]:checked')?.value || 'ring';
 const earStyle = () => document.querySelector('input[name=ear]:checked').value;
 const faceMode = () => mode()==='neck' || mode()==='ear';
 function updatePill(){
@@ -1100,9 +1102,12 @@ function draw(){
   const P = i => [last.lm[i].x*W, last.lm[i].y*H];
   let t;
   if (m==='ring'){
-    const mcp=P(13), pip=P(14);
-    const fingerPx = (dist(mcp,P(9)) + dist(mcp,P(17)))/2 * .88;
-    t = {kind:m, x:lerp(mcp[0],pip[0],.36), y:lerp(mcp[1],pip[1],.36), a:Math.atan2(pip[1]-mcp[1],pip[0]-mcp[0]), ppm:fingerPx/fingerMm(), span:fingerPx};
+    // the chosen finger's knuckle and middle joint; its width from the knuckles on either side
+    const F = {index:[5,6,[9]], middle:[9,10,[5,13]], ring:[13,14,[9,17]], pinky:[17,18,[13]]}[finger()] || [13,14,[9,17]];
+    const mcp=P(F[0]), pip=P(F[1]);
+    const fingerPx = F[2].reduce((a,j)=>a + dist(mcp,P(j)), 0)/F[2].length * (F[0]===17 ? .8 : .88);
+    // the tracker's knuckle point sits low inside the hand: the middle of the part you can see is just over halfway up
+    t = {kind:m, x:lerp(mcp[0],pip[0],.56), y:lerp(mcp[1],pip[1],.56), a:Math.atan2(pip[1]-mcp[1],pip[0]-mcp[0]), ppm:fingerPx/fingerMm(), span:fingerPx};
   } else if (m==='wrist'){
     const w0=P(0), m9=P(9), fingerPx=(dist(P(13),P(9))+dist(P(13),P(17)))/2*.88;
     t = {kind:m, x:w0[0]+(w0[0]-m9[0])*.18, y:w0[1]+(w0[1]-m9[1])*.18, a:Math.atan2(m9[1]-w0[1],m9[0]-w0[0])+Math.PI/2, ppm:fingerPx/fingerMm(), span:dist(P(5),P(17))*1.15};
@@ -1166,7 +1171,7 @@ function resumeAfterReload(){
   if (source===shot && shot.naturalWidth){ try{ const k = Math.min(1, 1600/Math.max(shot.naturalWidth, shot.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(shot.naturalWidth*k); c.height = Math.round(shot.naturalHeight*k); c.getContext('2d').drawImage(shot,0,0,c.width,c.height); photo = c.toDataURL('image/jpeg', .88); }catch(e){} }
   const keep = o=>{ try{ sessionStorage.setItem(RESUME, JSON.stringify(o)); return true; }catch(e){ return false; } };
-  const st = {mode:mode(), ear:pick('ear'), metal:pick('metal'), size:sel.value, stone:cur && String(cur.id), filter, camera: source===vid, facing};
+  const st = {mode:mode(), ear:pick('ear'), finger:pick('finger'), metal:pick('metal'), size:sel.value, stone:cur && String(cur.id), filter, camera: source===vid, facing};
   if (!(photo && keep({...st, photo}))) keep(st);
   setStatus('Switching to ' + (faceMode() ? 'face' : 'hand') + ' tracking…');
   location.reload();
@@ -1175,7 +1180,7 @@ async function resume(){
   let r = null; try{ r = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); }catch(e){}
   if (!r) return;
   const set = (n,v)=>{ const el = document.querySelector(`input[name=${n}][value="${v}"]`); if (el) el.checked = true; };
-  set('mode', r.mode); set('ear', r.ear); set('metal', r.metal); bezels.clear();
+  set('mode', r.mode); set('ear', r.ear); if (r.finger) set('finger', r.finger); set('metal', r.metal); bezels.clear();
   if (r.size && [...sel.options].some(o=>o.value===r.size)){ sel.value = r.size; updateSize(); }
   await designsReady;
   if (r.filter) setFilter(r.filter);
@@ -1186,11 +1191,12 @@ async function resume(){
 }
 function modeChanged(){
   const m = mode();
-  $('sizeBox').hidden = faceMode(); $('earSeg').hidden = m!=='ear'; last=null; smooth=null;
+  $('sizeBox').hidden = faceMode(); $('earSeg').hidden = m!=='ear'; $('fingerSeg').hidden = m!=='ring'; last=null; smooth=null;
   if (source===shot) shot.decode().then(placeOnPhoto);
 }
 document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change', modeChanged));
 document.querySelectorAll('input[name=ear]').forEach(r=>r.addEventListener('change', ()=>{ smooth=null; }));
+document.querySelectorAll('input[name=finger]').forEach(r=>r.addEventListener('change', ()=>{ smooth=null; }));
 
 renderStones(); updateSize(); updatePill(); drawIdle(); modeChanged(); fromHash(); resume();
 })();
