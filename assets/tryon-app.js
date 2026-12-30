@@ -332,9 +332,9 @@ function rebuildDesign(){                          // the metal changed: redo ev
   if (wasId){ const s = designStones().find(s=>s.id===wasId); if (s){ cur = s; updatePill(); drawIdle(); } }
   renderStones();
 }
-function pickDesign(s){
-  // match the Studio: where it's worn and the ring size
-  const d = s.src, w = where(d);
+function pickDesign(s, fromLink){
+  // match the Studio: where it's worn (only when it first arrives from the Studio) and the ring size
+  const d = s.src, w = fromLink && where(d);
   if (w){ const r = document.getElementById('m-'+w); if (r && !r.checked){ r.checked = true; r.dispatchEvent(new Event('change', {bubbles:true})); } }
   if (d.finger){ const fr = document.getElementById('f-'+d.finger); if (fr) fr.checked = true; smooth = null; }
   if (d.ringSize && [...sel.options].some(o=>+o.value===+d.ringSize)){ sel.value = String(d.ringSize); updateSize(); }
@@ -349,11 +349,15 @@ async function openBundle(cur0, saved){
   designs = [];
   if (cur0 && (cur0.items||[]).length) designs.push({id:'sd-cur', name:`Current design (${pieceName(cur0)})`, d:cur0});
   (saved||[]).forEach((l,n)=>designs.push({id:'sd'+n, name:String(l.name||`Saved layout ${n+1}`).slice(0,60), d:l.d}));
+  designs.forEach((x,n)=>{ x.id = 'sd'+n; });
+  // the designs are kept on this device now: take the link off the address, so switching to the necklace or earrings
+  // (which reloads the page) doesn't open them again and jump back to the ring
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
   // the metal from the Studio's current design
   const mt = {yellow:'mt-y', white:'mt-w', rose:'mt-r', silver:'mt-s'}[(cur0||saved?.[0]?.d||{}).metal]; if (mt){ $(mt).checked = true; bezels.clear(); }
   await buildDesigns(); keepDesigns();
   if (!designs.length){ setStatus('Those designs have no stones this page knows yet'); return; }
-  setFilter('studio'); const s = designStones()[0]; pickDesign(s); pickStone(s);
+  setFilter('studio'); const s = designStones()[0]; pickDesign(s, true); pickStone(s);
 }
 function fromHash(){
   const sm = /^#s=([zj][\w-]+)$/.exec(location.hash);
