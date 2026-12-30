@@ -69,7 +69,60 @@ function corsImage(src, onload){
 // background keyed out from the edges inwards (so pale parts inside the stone stay), with soft edges,
 // then is cropped. Turned a quarter if the picture runs the other way from its listed length and width.
 // Returns a canvas, or null if the picture can't be read.
-function cutStone(im, L, W){
+// A stone whose cut is known (from its listing) is cut out along that shape: the shape is fitted to where the stone
+// clearly is, and everything inside it is kept exactly as photographed. A pale stone on pale paper, or the edge of a
+// display plate, can't eat into it or ride along with it. Returns the outline in image pixels, or null to fall back.
+function fitShape(d, dist, A, w, h, key, L, W){
+  if (!['round','oval','cushion','emerald','square','marquise'].includes(key)) return null;
+  const fg = []; for (let p=0; p<w*h; p++) if (A[p]) fg.push(dist[p]);
+  if (fg.length < 300) return null;
+  fg.sort((a,b)=>a-b); const T = Math.max(40, fg[Math.floor(fg.length*.9)]*.35);
+  // where the stone clearly is, and which way it lies
+  let n=0, sx=0, sy=0; const S = new Uint8Array(w*h);
+  for (let p=0; p<w*h; p++) if (A[p] && dist[p] > T){ S[p] = 1; n++; sx += p % w; sy += (p/w)|0; }
+  if (n < 200) return null;
+  const cx = sx/n, cy = sy/n; let m20=0, m02=0, m11=0;
+  for (let p=0; p<w*h; p++) if (S[p]){ const dx = p%w - cx, dy = ((p/w)|0) - cy; m20 += dx*dx; m02 += dy*dy; m11 += dx*dy; }
+  let t = .5*Math.atan2(2*m11, m20-m02); t = ((t + Math.PI/4) % (Math.PI/2) + Math.PI/2) % (Math.PI/2) - Math.PI/4; if (Math.abs(t) < .04) t = 0;
+  const c = Math.cos(t), s = Math.sin(t), R = Math.ceil(Math.hypot(w,h)/2) + 2, cu = new Float32Array(2*R), cv = new Float32Array(2*R);
+  for (let p=0; p<w*h; p++) if (S[p]){ const dx = p%w - cx, dy = ((p/w)|0) - cy; cu[Math.round(dx*c + dy*s) + R]++; cv[Math.round(-dx*s + dy*c) + R]++; }
+  // its edges: walk out from the middle until the stone runs out (a thin plate edge or shadow past a gap doesn't count)
+  const gapMax = Math.max(3, Math.round(.03*Math.max(w,h)));
+  const ends = arr=>{ const m = Math.max(...arr), thr = m*.12; const go = dir=>{ let i = R, last = R, gap = 0; while (i>0 && i<arr.length-1){ i += dir; if (arr[i] >= thr){ last = i; gap = 0; } else if (++gap > gapMax) break; } return last - R; }; return [go(-1), go(1)]; };
+  const [u0,u1] = ends(cu), [v0,v1] = ends(cv), bw = u1-u0+1, bh = v1-v0+1;
+  if (bw < 12 || bh < 12) return null;
+  const r1 = Math.max(bw,bh)/Math.min(bw,bh), r2 = Math.max(L,W)/Math.min(L,W) || 1;
+  if (Math.abs(r1/r2 - 1) > .3) return null;
+  // the cut's outline, long side along the stone's long side, pulled in a hair so no paper shows at the rim
+  const uc = (u0+u1)/2, vc = (v0+v1)/2, a = bw/2 - .7, b = bh/2 - .7, wide = bw >= bh;
+  const ring = (k, f)=>Array.from({length:k}, (_,i)=>f(i/k*Math.PI*2));
+  let U;
+  if (key==='emerald'){ const cc = .3, dd = cc*.75; U = [[-1+dd,-1],[1-dd,-1],[1,-1+cc],[1,1-cc],[1-dd,1],[-1+dd,1],[-1,1-cc],[-1,-1+cc]]; }
+  else if (key==='square') U = [[-1,-1],[1,-1],[1,1],[-1,1]];
+  else if (key==='cushion') U = ring(48, q=>{ const x = Math.cos(q), y = Math.sin(q); return [Math.sign(x)*Math.abs(x)**.55, Math.sign(y)*Math.abs(y)**.55]; });
+  else if (key==='marquise') U = ring(48, q=>[Math.cos(q), Math.sin(q)*Math.abs(Math.sin(q))**.35]);
+  else U = ring(72, q=>[Math.cos(q), Math.sin(q)]);
+  if (key==='emerald' && !wide) U = U.map(([X,Y])=>[Y,X]);
+  if (key==='marquise' && !wide) U = U.map(([X,Y])=>[Y,X]);
+  const P = U.map(([X,Y])=>{ const u = uc + X*a, v = vc + Y*b; return [cx + u*c - v*s, cy + u*s + v*c]; });
+  // it has to agree with where the stone is
+  const m = document.createElement('canvas'); m.width = w; m.height = h; const mx = m.getContext('2d', {willReadFrequently:true});
+  mx.beginPath(); P.forEach(([x,y],i)=> i ? mx.lineTo(x,y) : mx.moveTo(x,y)); mx.closePath(); mx.fill();
+  const md = mx.getImageData(0,0,w,h).data; let inter = 0, uni = 0;
+  for (let p=0; p<w*h; p++){ const q = md[p*4+3] > 127; if (q && A[p]) inter++; if (q || A[p]) uni++; }
+  if (!uni || inter/uni < .55) return null;
+  return {P, t, cx, cy, u0:uc-bw/2, v0:vc-bh/2, bw, bh};
+}
+// draw the photo inside the fitted outline; cropped and squared up unless the frame is kept
+function shapeCanvas(im, w, h, F, keepFrame){
+  const full = document.createElement('canvas'); full.width = w; full.height = h; const fx = full.getContext('2d');
+  fx.beginPath(); F.P.forEach(([x,y],i)=> i ? fx.lineTo(x,y) : fx.moveTo(x,y)); fx.closePath(); fx.clip(); fx.drawImage(im, 0, 0, w, h);
+  if (keepFrame) return full;
+  const out = document.createElement('canvas'); out.width = Math.round(F.bw); out.height = Math.round(F.bh); const o = out.getContext('2d');
+  o.translate(-F.u0, -F.v0); o.rotate(-F.t); o.translate(-F.cx, -F.cy); o.drawImage(full, 0, 0);
+  return out;
+}
+function cutStone(im, L, W, key, keepFrame){
   const nw = im.naturalWidth || im.width, nh = im.naturalHeight || im.height;
   if (!nw || !nh) return null;
   const k = Math.min(1, 900/Math.max(nw, nh)), w = Math.round(nw*k), h = Math.round(nh*k);
@@ -92,6 +145,16 @@ function cutStone(im, L, W){
       const p = st.pop(), px = p % w, py = (p - px)/w;
       const nb = [px>0?p-1:-1, px<w-1?p+1:-1, py>0?p-w:-1, py<h-1?p+w:-1];
       for (const q of nb) if (q >= 0 && !seen[q] && dist[q] < HI){ seen[q] = 1; st.push(q); }
+    }
+    if (key){
+      const A = new Uint8Array(N); for (let p=0; p<N; p++) A[p] = seen[p] ? 0 : 1;
+      const F = fitShape(d, dist, A, w, h, key, L, W);
+      if (F){
+        const sc = shapeCanvas(im, w, h, F, keepFrame); if (keepFrame) return sc;
+        if (!(Math.abs(L-W) > .06*Math.max(L,W) && (L > W) !== (sc.width > sc.height))) return sc;
+        const r = document.createElement('canvas'); r.width = sc.height; r.height = sc.width; const rx = r.getContext('2d');
+        rx.translate(sc.height, 0); rx.rotate(Math.PI/2); rx.drawImage(sc, 0, 0); return r;
+      }
     }
     for (let p=0; p<N; p++){
       if (!seen[p]) continue;
@@ -146,7 +209,7 @@ const drop = shopStones('gd-tryon-data').map(d=>{
   s.frames = [corsImage(d.img, function(){
     s.ppmX = this.naturalWidth/s.L; s.ppmY = this.naturalHeight/s.W; bezels.clear();
     // trim the photo to the stone so it shows at its true size, with no box around it
-    const cv = cutStone(this, s.L, s.W); if (!cv) return done();
+    const cv = cutStone(this, s.L, s.W, s.shape); if (!cv) return done();
     const url = cv.toDataURL('image/png'), n = new Image();
     n.onerror = ()=>done(); n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); done(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 150); };
     n.src = url;
