@@ -203,6 +203,19 @@ function view(){
 const ro = new ResizeObserver(view); ro.observe(board);
 
 function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+// the tray's velvet: drawn once into a small tile that repeats, instead of a live noise filter that is redrawn on every change
+const velvetTile = (()=>{
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); const id = x.createImageData(S, S), d = id.data;
+  let seed = 3; const rnd = ()=>{ seed = (seed*16807) % 2147483647; return seed/2147483647; };
+  const layer = n=>{ const g = new Float32Array(n*n).map(rnd); return (u,v)=>{ const fx = u*n, fy = v*n, i = Math.floor(fx), j = Math.floor(fy), a = fx-i, b = fy-j, sa = a*a*(3-2*a), sb = b*b*(3-2*b);
+    const at = (p,q)=> g[((q%n+n)%n)*n + ((p%n+n)%n)]; return (at(i,j)*(1-sa) + at(i+1,j)*sa)*(1-sb) + (at(i,j+1)*(1-sa) + at(i+1,j+1)*sa)*sb; }; };
+  const o1 = layer(32), o2 = layer(64), o3 = layer(128);
+  for (let j=0; j<S; j++) for (let i=0; i<S; i++){ const u = i/S, v = j/S, n = o1(u,v)*.5 + o2(u,v)*.3 + o3(u,v)*.2, k = (j*S+i)*4;
+    d[k] = 46; d[k+1] = 33; d[k+2] = 31; d[k+3] = Math.round(Math.max(0, Math.min(1, n)) * .4 * 255); }
+  x.putImageData(id, 0, 0); return c.toDataURL('image/png');
+})();
+{ const defs = svg.querySelector('defs'), p = el('pattern', {id:'velvetP', patternUnits:'userSpaceOnUse', width:20, height:20}, defs);
+  el('image', {href:velvetTile, width:20, height:20, preserveAspectRatio:'none'}, p); svg.querySelector('#velvet')?.remove(); }
 
 /* ---------- settings: what's behind the stones ---------- */
 const SETS = {
@@ -278,7 +291,7 @@ function drawBack(){
   board.style.background = SETS[s].bg;
   if (s==='tray'){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#3A2C27'},gBack);
-    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#3A2C27',filter:'url(#velvet)'},gBack);
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'url(#velvetP)'},gBack);
   } else if (s==='ring'){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F3E6DA'},gBack);
     // finger as wide as the ring size's inside diameter; the band wraps slightly past it
