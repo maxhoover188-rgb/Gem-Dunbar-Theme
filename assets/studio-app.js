@@ -879,10 +879,32 @@ function add(s, x=0, y=0, dropped=false){
 /* pointer: drag stones on the board */
 function toMM(e){ const r = board.getBoundingClientRect(), k = vw / r.width; return {x: state.cx + (e.clientX - r.left - r.width/2)*k, y: state.cy + (e.clientY - r.top - r.height/2)*k}; }
 let drag = null, ringDrag = null;
+/* touch gestures: one finger drags a stone or slides the view; two fingers pinch-zoom and slide together, wherever they land */
+const pts2 = new Map(); let pan = null, pinch = null, lastTap = null;
+function startPinch(){
+  const [a,b] = [...pts2.values()], r = board.getBoundingClientRect();
+  if (drag){ if (drag.moved){ drag.it.x = drag.ox; drag.it.y = drag.oy; render(); } undo.pop(); drag = null; gGuide.innerHTML = ''; }  // the first finger had grabbed a stone: put it back, this is a zoom
+  if (ringDrag){ if (ringDrag.moved){ state.rings[ringDrag.i].y = ringDrag.y0; ringDrag.its.forEach(([it, x, y])=>{ it.x = x; it.y = y; }); drawBands(); render(); } undo.pop(); ringDrag = null; }
+  if (pDrag){ undo.pop(); pDrag = null; render(); }
+  pan = null;
+  pinch = {d:Math.max(10, Math.hypot(a[0]-b[0], a[1]-b[1])), mx:(a[0]+b[0])/2, my:(a[1]+b[1])/2, zoom:state.zoom, cx:state.cx, cy:state.cy, w:r.width, ox:r.left + r.width/2, oy:r.top + r.height/2};
+}
+const startPan = (x, y)=>{ pan = {x, y, cx:state.cx, cy:state.cy}; };
 svg.addEventListener('pointerdown', e=>{
+  pts2.set(e.pointerId, [e.clientX, e.clientY]); svg.setPointerCapture(e.pointerId);
+  if (pts2.size >= 2){ if (pts2.size===2) startPinch(); return; }
+  // double tap zooms in on that spot, and back out when you're already close
+  const now = Date.now();
+  if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX-lastTap.x, e.clientY-lastTap.y) < 30){
+    lastTap = null; const m = toMM(e), base = SETS[state.set]?.zoom || 80;
+    if (state.zoom <= 14){ state.zoom = base; state.cx = 0; state.cy = SETS[state.set]?.cy || 0; $('zoom').value = base; view(); render(); }
+    else zoomAt(.45, m.x, m.y);
+    return;
+  }
+  lastTap = {t:now, x:e.clientX, y:e.clientY};
   const rb = e.target.closest('.rband');
   if (rb && !e.target.closest('.st')){
-    const i = +rb.dataset.ring; pushUndo(); svg.setPointerCapture(e.pointerId);
+    const i = +rb.dataset.ring; pushUndo();
     ringFocus = true; if (i !== (state.ringSel||0)){ state.ringSel = i; ringsUI(); render(); }
     const p0 = toMM(e); ringDrag = {i, p0, y0: rings()[i].y, ang: ringAt(i).ang, its: state.items.filter(it=>ringOf(it)===i).map(it=>[it, it.x, it.y]), moved:false};
     sel = null; markSel(); drawBands(); return;
@@ -890,49 +912,66 @@ svg.addEventListener('pointerdown', e=>{
   const g = e.target.closest('.st');
   if (!g){
     if (sel!==null || ringFocus){ sel=null; ringFocus = false; pEdit = false; pSel = -1; markSel(); render(); }
-    pts2.set(e.pointerId, [e.clientX, e.clientY]); svg.setPointerCapture(e.pointerId);
-    pan = pts2.size===1 ? {x:e.clientX, y:e.clientY, cx:state.cx, cy:state.cy} : null;
+    startPan(e.clientX, e.clientY);
     return;
   }
   const k = +g.dataset.k, it = state.items.find(i=>i.k===k), p = toMM(e);
   const h = k===sel && e.target.closest('.ph');
-  if (h){ pushUndo(); svg.setPointerCapture(e.pointerId); pDrag = {it, j:+h.dataset.pi, moved:false}; return; }
+  if (h){ pushUndo(); pDrag = {it, j:+h.dataset.pi, moved:false}; return; }
   if (k!==sel){ pEdit = false; pSel = -1; }
-  sel = k; pushUndo(); drag = {it, dx:it.x-p.x, dy:it.y-p.y, moved:false};
-  svg.setPointerCapture(e.pointerId); markSel();
+  sel = k; pushUndo(); drag = {it, dx:it.x-p.x, dy:it.y-p.y, ox:it.x, oy:it.y, sx:e.clientX, sy:e.clientY, moved:false};
+  markSel();
 });
 svg.addEventListener('pointermove', e=>{
+  if (!pts2.has(e.pointerId)) return;
+  pts2.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && pts2.size >= 2){
+    const [a,b] = [...pts2.values()];
+    const d = Math.max(10, Math.hypot(a[0]-b[0], a[1]-b[1])), mx = (a[0]+b[0])/2, my = (a[1]+b[1])/2;
+    const nz = Math.max(6, Math.min(600, pinch.zoom * pinch.d / d));
+    // the spot that was under your fingers stays under your fingers, so pinching and sliding work together
+    const s0 = pinch.zoom / pinch.w, s1 = nz / pinch.w;
+    const fx = pinch.cx + (pinch.mx - pinch.ox)*s0, fy = pinch.cy + (pinch.my - pinch.oy)*s0;
+    state.cx = fx - (mx - pinch.ox)*s1; state.cy = fy - (my - pinch.oy)*s1;
+    state.zoom = nz; $('zoom').value = Math.round(nz); viewFast(); clearTimeout(zoomR); zoomR = setTimeout(render, 160);
+    return;
+  }
   if (ringDrag){
     const R = state.rings, p = toMM(e), a = ringDrag.ang*Math.PI/180, ax = -Math.sin(a), ay = Math.cos(a);   // along the finger
     const d = (p.x - ringDrag.p0.x)*ax + (p.y - ringDrag.p0.y)*ay, ny = Math.max(-30, Math.min(10, ringDrag.y0 + d)), dv = ny - ringDrag.y0;
-    R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, x, y])=>{ it.x = +(x + dv*ax).toFixed(2); it.y = +(y + dv*ay).toFixed(2); }); ringDrag.moved = true;
+    R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, x, y])=>{ it.x = +(x + dv*ax).toFixed(2); it.y = +(y + dv*ay).toFixed(2); }); ringDrag.moved = true; lastTap = null;
     drawBands(); render(); return;
   }
-  if (pts2.has(e.pointerId)){
-    const prev = pts2.get(e.pointerId); pts2.set(e.pointerId, [e.clientX, e.clientY]);
-    const r = board.getBoundingClientRect(), mmpx = vw / r.width;
-    if (pts2.size===2){ // pinch to zoom
-      const [a,b] = [...pts2.values()], others = [...pts2.entries()].find(([id])=>id!==e.pointerId)[1];
-      const d1 = Math.hypot(a[0]-b[0], a[1]-b[1]), d0 = Math.hypot(prev[0]-others[0], prev[1]-others[1]);
-      if (d0 > 0){ const m = toMM({clientX:(a[0]+b[0])/2, clientY:(a[1]+b[1])/2}); zoomAt(d0/d1, m.x, m.y); }
-    } else if (pan){ state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; viewFast(); }
-    return;
-  }
-  if (pDrag){ if (!pDrag.moved) pDrag.it.pr = curSpots(pDrag.it); pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
-  if (!drag) return; const p = toMM(e);
+  if (pan){ const mmpx = vw / board.getBoundingClientRect().width; state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; viewFast(); return; }
+  if (pDrag){ if (!pDrag.moved) pDrag.it.pr = curSpots(pDrag.it); pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; lastTap = null; render(); return; }
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 4) return; // a tiny wobble on a tap isn't a drag
+  const p = toMM(e);
   const al = align(drag.it, p.x+drag.dx, p.y+drag.dy);
-  drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false;
+  drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false; lastTap = null;
   const g = gSt.querySelector(`[data-k="${drag.it.k}"]`); if (g) g.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
   $('glowSt')?.querySelector(`[data-k="${drag.it.k}"]`)?.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
   settle(drag.it, al.hit);
 });
-const pts2 = new Map(); let pan = null;
-const endPan = e=>{ if (pts2.delete(e.pointerId)){ pan = null; if (!pts2.size) save(); } };
-svg.addEventListener('pointerup', endPan); svg.addEventListener('pointercancel', endPan);
+const endPointer = e=>{
+  if (!pts2.delete(e.pointerId)) return;
+  if (pinch){
+    if (pts2.size < 2){ pinch = null; view(); render(); save();
+      if (pts2.size===1){ const [x,y] = [...pts2.values()][0]; startPan(x, y); }  // keep sliding with the finger that's left
+    }
+    lastTap = null; return;
+  }
+  if (pan){ if (!pts2.size){ pan = null; save(); } return; }
+  gGuide.innerHTML = '';
+  if (ringDrag){ if (!ringDrag.moved) undo.pop(); else save(); ringDrag = null; return; }
+  if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; }
+  if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); }
+};
+svg.addEventListener('pointerup', endPointer); svg.addEventListener('pointercancel', endPointer);
 svg.addEventListener('wheel', e=>{ if (!e.ctrlKey && !root.classList.contains('fullMode')) return; e.preventDefault(); const m = toMM(e); zoomAt(Math.exp(e.deltaY*.0015), m.x, m.y); }, {passive:false});
-const endDrag = ()=>{ gGuide.innerHTML = '';
-  if (ringDrag){ if (!ringDrag.moved) undo.pop(); else save(); ringDrag = null; return; } if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
-svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
+// Safari's own page zoom would fight the pinch: stop it over the board
+['gesturestart','gesturechange','gestureend'].forEach(t=>board.addEventListener(t, e=>e.preventDefault(), {passive:false}));
+board.addEventListener('touchmove', e=>{ if (e.touches.length > 1) e.preventDefault(); }, {passive:false});
 
 /* keyboard on a selected stone */
 gSt.addEventListener('focusin', e=>{ const g=e.target.closest('.st'); if (g && sel!==+g.dataset.k){ sel=+g.dataset.k; render(); gSt.querySelector(`[data-k="${sel}"]`)?.focus(); } });
@@ -1158,7 +1197,7 @@ $('zoom').addEventListener('input',()=>{
 });
 let zoomR = 0;
 function zoomAt(f, mx, my){ // zoom by f, keeping the point under the cursor still
-  const nz = Math.max(20, Math.min(600, state.zoom*f)), k = nz/state.zoom;
+  const nz = Math.max(6, Math.min(600, state.zoom*f)), k = nz/state.zoom;
   if (mx!==undefined){ state.cx = mx - (mx-state.cx)*k; state.cy = my - (my-state.cy)*k; }
   state.zoom = nz; $('zoom').value = Math.round(nz); viewFast(); clearTimeout(zoomR); zoomR = setTimeout(render, 160);
 }
