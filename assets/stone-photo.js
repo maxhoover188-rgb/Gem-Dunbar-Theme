@@ -69,7 +69,7 @@ function fitShape(d, dist, A, w, h, key, L, W){
         for (let q=.25; q<=.75; q+=.05){ const u = uc + sx2*(a - r*(1-q)), v = vc + sy2*(b - r*q); n++; if (stoneAt(pix(u,v))) k++; }
         if (k/n >= .75){ got = f; break; } }
       cut.push(got); }
-    cut.sort((x,y)=>x-y); const f = Math.max(.12, Math.min(.45, (cut[1]+cut[2])/2)), cA = f*sh/a, cB = f*sh/b;
+    cut.sort((x,y)=>x-y); const f = Math.max(.12, Math.min(.45, cut[3])), cA = f*sh/a, cB = f*sh/b;
     U = [[-1+cA,-1],[1-cA,-1],[1,-1+cB],[1,1-cB],[1-cA,1],[-1+cA,1],[-1,1-cB],[-1,-1+cB]];
   }
   else if (key==='square') U = [[-1,-1],[1,-1],[1,1],[-1,1]];
@@ -81,9 +81,9 @@ function fitShape(d, dist, A, w, h, key, L, W){
   // it has to agree with where the stone is
   const m = document.createElement('canvas'); m.width = w; m.height = h; const mx = m.getContext('2d', {willReadFrequently:true});
   mx.beginPath(); P.forEach(([x,y],i)=> i ? mx.lineTo(x,y) : mx.moveTo(x,y)); mx.closePath(); mx.fill();
-  const md = mx.getImageData(0,0,w,h).data; let inter = 0, uni = 0;
-  for (let p=0; p<w*h; p++){ const q = md[p*4+3] > 127; if (q && A[p]) inter++; if (q || A[p]) uni++; }
-  if (!uni || inter/uni < .55) return null;
+  const md = mx.getImageData(0,0,w,h).data; let inter = 0, uni = 0, area = 0, fgN = 0;
+  for (let p=0; p<w*h; p++){ const q = md[p*4+3] > 127; if (q && A[p]) inter++; if (q || A[p]) uni++; if (q) area++; if (A[p]) fgN++; }
+  if (!fgN || (inter/uni < .55 && (inter/fgN < .75 || area > fgN*2.2))) return null;
   return {P, t, cx, cy, u0:uc-bw/2, v0:vc-bh/2, bw, bh};
 }
 // draw the photo inside the fitted outline; cropped and squared up unless the frame is kept
