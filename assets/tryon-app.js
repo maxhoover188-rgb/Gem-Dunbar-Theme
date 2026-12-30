@@ -83,13 +83,27 @@ function fitShape(d, dist, A, w, h, key, L, W){
   if (n < 200) return null;
   const cx = sx/n, cy = sy/n; let m20=0, m02=0, m11=0;
   for (let p=0; p<w*h; p++) if (S[p]){ const dx = p%w - cx, dy = ((p/w)|0) - cy; m20 += dx*dx; m02 += dy*dy; m11 += dx*dy; }
-  let t = .5*Math.atan2(2*m11, m20-m02); t = ((t + Math.PI/4) % (Math.PI/2) + Math.PI/2) % (Math.PI/2) - Math.PI/4; if (Math.abs(t) < .04) t = 0;
-  const c = Math.cos(t), s = Math.sin(t), R = Math.ceil(Math.hypot(w,h)/2) + 2, cu = new Float32Array(2*R), cv = new Float32Array(2*R);
-  for (let p=0; p<w*h; p++) if (S[p]){ const dx = p%w - cx, dy = ((p/w)|0) - cy; cu[Math.round(dx*c + dy*s) + R]++; cv[Math.round(-dx*s + dy*c) + R]++; }
+  let t0 = .5*Math.atan2(2*m11, m20-m02); t0 = ((t0 + Math.PI/4) % (Math.PI/2) + Math.PI/2) % (Math.PI/2) - Math.PI/4;
+  const R = Math.ceil(Math.hypot(w,h)/2) + 2, gapMax = Math.max(3, Math.round(.03*Math.max(w,h))), pts = [];
+  for (let p=0; p<w*h; p++) if (S[p]) pts.push(p%w - cx, ((p/w)|0) - cy);
   // its edges: walk out from the middle until the stone runs out (a thin plate edge or shadow past a gap doesn't count)
-  const gapMax = Math.max(3, Math.round(.03*Math.max(w,h)));
   const ends = arr=>{ const m = Math.max(...arr), thr = m*.12; const go = dir=>{ let i = R, last = R, gap = 0; while (i>0 && i<arr.length-1){ i += dir; if (arr[i] >= thr){ last = i; gap = 0; } else if (++gap > gapMax) break; } return last - R; }; return [go(-1), go(1)]; };
-  const [u0,u1] = ends(cu), [v0,v1] = ends(cv), bw = u1-u0+1, bh = v1-v0+1;
+  const boxAt = t=>{ const c = Math.cos(t), s = Math.sin(t), cu = new Float32Array(2*R), cv = new Float32Array(2*R);
+    for (let i=0; i<pts.length; i+=2){ const dx = pts[i], dy = pts[i+1]; cu[Math.round(dx*c + dy*s) + R]++; cv[Math.round(-dx*s + dy*c) + R]++; }
+    const [a0,a1] = ends(cu), [b0,b1] = ends(cv); return {t, u0:a0, u1:a1, v0:b0, v1:b1, area:(a1-a0+1)*(b1-b0+1)}; };
+  // the angle that fits the stone most tightly, near the one its shape suggests (and square if it's close)
+  let best = boxAt(0);
+  for (let k=-10; k<=10; k++){ const t = Math.max(-.35, Math.min(.35, t0 + k*Math.PI/360)); const B = boxAt(t); if (B.area < best.area*.985) best = B; }
+  const t = best.t, c = Math.cos(t), s = Math.sin(t);
+  // pull each side in until it sits on the stone, not on paper, shadow or a plate edge
+  const at = (u,v)=>{ const x = Math.round(cx + u*c - v*s), y = Math.round(cy + u*s + v*c); return (x<0||y<0||x>=w||y>=h) ? 0 : dist[y*w+x]; };
+  const onStone = (fixed, lo, hi, alongU)=>{ let n = 0, k = 0; for (let q = lo + (hi-lo)*.2; q <= hi - (hi-lo)*.2; q++){ n++; if ((alongU ? at(q, fixed) : at(fixed, q)) > 28) k++; } return n ? k/n : 1; };
+  let {u0, u1, v0, v1} = best; const mu = (u1-u0)*.08, mv = (v1-v0)*.08;
+  for (let i=0; i<mu && onStone(u1, v0, v1, false) < .5; i++) u1--;
+  for (let i=0; i<mu && onStone(u0, v0, v1, false) < .5; i++) u0++;
+  for (let i=0; i<mv && onStone(v1, u0, u1, true) < .5; i++) v1--;
+  for (let i=0; i<mv && onStone(v0, u0, u1, true) < .5; i++) v0++;
+  const bw = u1-u0+1, bh = v1-v0+1;
   if (bw < 12 || bh < 12) return null;
   const r1 = Math.max(bw,bh)/Math.min(bw,bh), r2 = Math.max(L,W)/Math.min(L,W) || 1;
   if (Math.abs(r1/r2 - 1) > .3) return null;
