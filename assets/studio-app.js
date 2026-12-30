@@ -248,7 +248,7 @@ const fmtPrice = v => money(Math.round(v*100));
 /* ---------- state ---------- */
 let state = { set:'tray', metal:'yellow', hold:'prong', st:{n:'auto', wt:'std', tip:'round', rim:'std', half:false}, zoom:80, snap:true, grid:true, items:[], ringSize:6.5, finger:'ring', band:2, chain:'cable', chainW:1.5, neckLen:18, wrist:6.25, brace:7, bChain:'cable', bW:2, cx:0, cy:0, skin:7 };
 let sel = null, undo = [], uid = 1;
-const pushUndo = () => { undo.push(JSON.stringify(state.items)); if (undo.length > 40) undo.shift(); $('tUndo').disabled = false; };
+const pushUndo = () => { undo.push(JSON.stringify({i:state.items, r:state.rings || null, s:state.ringSel || 0})); if (undo.length > 40) undo.shift(); $('tUndo').disabled = false; };
 
 /* ---------- metals ---------- */
 const METALS = { yellow:['#A3812F','#FBE6A0','#DDB85C','#FFF9E2'], white:['#6E7378','#F2F4F6','#A9AFB5','#FFFFFF'], rose:['#7E4636','#F5C9B4','#B9775F','#FFF0E8'], silver:['#5C5F63','#E3E4E6','#979A9E','#F7F7F7'] };
@@ -412,8 +412,59 @@ function drawHand(g, id){
   digit(HAND.T, 't', [-14,2], .08);
   ['pinky','index','ring','middle'].forEach(k=>digit(HAND.F[k], k));
 }
+/* ---------- ring stacks: up to three rings on one finger; each stone belongs to one ring ---------- */
+const MAX_RINGS = 3;
+const rings = ()=> state.rings && state.rings.length ? state.rings : [{y:0, band:state.band ?? 2}];
+const ringOf = it=> Math.min(it.ring || 0, rings().length - 1);
+const stacked = ()=> state.set==='ring' && rings().length > 1;
+const gBands = (()=>{ const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'bands'; gBack.after(g); return g; })();
+function drawBands(){
+  gBands.innerHTML = '';
+  if (state.set !== 'ring') return;
+  const fd = 11.63 + 0.8128*state.ringSize, R = rings(), many = R.length > 1;
+  R.forEach((r,i)=>{
+    el('rect',{x:-fd/2-.6, y:r.y-r.band/2, width:fd+1.2, height:r.band, rx:r.band/2, fill:'url(#band)', opacity: many && i!==(state.ringSel||0) ? .8 : 1},gBands);
+    // a wider strip you can grab to slide the ring along the finger (only once there's more than one)
+    if (many) el('rect',{class:'rband', 'data-ring':i, x:-fd/2-3, y:r.y-Math.max(3, r.band/2+1.5), width:fd+6, height:Math.max(6, r.band+3), fill:'transparent'},gBands);
+  });
+}
+function ringsUI(){
+  const row = $('ringsRow'); if (!row) return;
+  row.hidden = state.set !== 'ring';
+  const R = rings(), cur = Math.min(state.ringSel || 0, R.length-1); state.ringSel = cur;
+  $('ringTabs').innerHTML = R.length > 1 ? R.map((r,i)=>`<button type="button" class="pill" data-ring="${i}" aria-pressed="${i===cur}">Ring ${i+1}</button>`).join('') : '';
+  $('ringAdd').hidden = R.length >= MAX_RINGS;
+  $('ringDel').hidden = R.length < 2;
+  $('bandW').value = String(R[cur].band);
+}
+function pickRing(i){ state.ringSel = i; ringsUI(); drawBands(); render(); save(); }
+$('ringTabs').addEventListener('click', e=>{ const b = e.target.closest('[data-ring]'); if (b){ sel = null; pickRing(+b.dataset.ring); } });
+$('ringAdd').onclick = ()=>{
+  const R = rings().map(r=>({...r})); if (R.length >= MAX_RINGS) return;
+  pushUndo();
+  // the new ring goes just above everything already on the finger, toward the fingertip
+  const top = Math.min(...R.map(r=>r.y - r.band/2), ...state.items.filter(()=>true).map(i=>{ const s = byId(i.sid); return s ? i.y - Math.max(s.L, s.W)/2 : 0; }));
+  const band = R[R.length-1].band;
+  R.push({y: +Math.max(-30, top - 2 - band/2).toFixed(1), band});
+  state.rings = R; sel = null; state.ringSel = R.length - 1;
+  ringsUI(); drawBands(); render(); save();
+  $('sumDetail').textContent = 'Ring added. New stones go on it; drag its band to slide it.';
+};
+$('ringFlip').onclick = ()=>{
+  // turn the chosen ring around on the finger: its stones swap sides and ends
+  const i = state.ringSel || 0, ry = rings()[i].y, its = state.items.filter(it=>ringOf(it)===i); if (!its.length) return;
+  pushUndo(); its.forEach(it=>{ it.x = +(-it.x).toFixed(2); it.y = +(2*ry - it.y).toFixed(2); it.r = ((it.r||0) + 180) % 360; });
+  render(); save();
+};
+$('ringDel').onclick = ()=>{
+  const R = rings(); if (R.length < 2) return;
+  const i = state.ringSel || 0; pushUndo();
+  state.items = state.items.filter(it=>ringOf(it)!==i).map(it=> (it.ring||0) > i ? {...it, ring:it.ring-1} : it);
+  state.rings = R.filter((_,j)=>j!==i); if (state.rings.length === 1) state.band = state.rings[0].band;
+  state.ringSel = Math.max(0, i-1); sel = null; ringsUI(); drawBands(); render(); save();
+};
 function drawBack(){
-  gBack.innerHTML = '';
+  gBack.innerHTML = ''; drawBands();
   const s = state.set, W = 4000, H = 4000;
   board.style.background = SETS[s].bg;
   if (s==='tray'){
@@ -428,7 +479,6 @@ function drawBack(){
     const pick = HAND.F[state.finger] ? state.finger : 'ring', F = HAND.F[pick], sc = fd/F.d;
     const a = F.lean*Math.PI/180, rx = F.kx + Math.sin(a)*HAND.RING, ry = F.ky - Math.cos(a)*HAND.RING;
     drawHand(el('g',{transform:`scale(${sc}) rotate(${-F.lean}) translate(${-rx} ${-ry})`},gBack), 'r');
-    el('rect',{x:-fd/2-.6,y:-bw/2,width:fd+1.2,height:bw,rx:bw/2,fill:'url(#band)'},gBack);
   } else if (s==='neck'){
     el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F1E2D6'},gBack);
     // neck, shoulders and collarbones, life size (front view; the base of the neck is at y = 0)
@@ -649,7 +699,7 @@ function render(){
   gSt.innerHTML = state.items.map(it=>{
     const s = byId(it.sid); if (!s) return '';
     const w = s.L, h = s.W, c = cfgOf(it), P = c.hold==='loose' ? null : outline(s), E = P && edgeInfo(P);
-    return `<g class="st${it.k===sel?' sel':''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
+    return `<g class="st${it.k===sel?' sel':''}${stacked() && ringOf(it)!==(state.ringSel||0) ? ' dim' : ''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
       ${c.hold==='bezel' ? '' : softShadow(pathOf(P || outline(s)), .7)}
       <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none"/>
@@ -693,6 +743,7 @@ function setDet(k, v){
 }
 // selection only: change classes and buttons, leave the stones as they are
 function markSel(){
+  if (sel !== null && stacked()){ const it = state.items.find(i=>i.k===sel); if (it && ringOf(it) !== (state.ringSel||0)){ state.ringSel = ringOf(it); ringsUI(); drawBands(); gSt.querySelectorAll('.st').forEach(g=>{ const o = state.items.find(i=>i.k===+g.dataset.k); g.classList.toggle('dim', !!o && ringOf(o) !== state.ringSel); }); } }
   gSt.querySelectorAll('.st').forEach(g=>g.classList.toggle('sel', +g.dataset.k===sel));
   ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
   syncDet();
@@ -734,6 +785,12 @@ function add(s, x=0, y=0, dropped=false){
     if (spots.length){ pushUndo(); const k = uid++; state.items.push({k, sid:s.id, x:spots[0][0], y:spots[0][1], r:0}); sel = k; render(); return; }
   }
   pushUndo();
+  let onRing = 0;
+  if (state.set==='ring'){
+    const R = rings();
+    if (dropped){ let bd = 1e9; R.forEach((r,i)=>{ const d = Math.abs(r.y - y); if (d < bd){ bd = d; onRing = i; } }); }
+    else { onRing = Math.min(state.ringSel||0, R.length-1); x = 0; y = R[onRing].y; }
+  }
   // find the nearest open spot, spiraling out, so stones don't pile up
   const rad = st => Math.hypot(st.L, st.W)/2;
   const free = (px,py,r)=>state.items.every(i=>{ const o=byId(i.sid); return !o || Math.hypot(i.x-px,i.y-py) > r + rad(o) + .8; });
@@ -745,15 +802,23 @@ function add(s, x=0, y=0, dropped=false){
   }
   if (best){ x=best[0]; y=best[1]; }
   const k = uid++;
-  state.items.push({k, sid:s.id, x:snap(x), y:snap(y), r:0});
-  if (s.pair){ const k2 = uid++; state.items.push({k:k2, sid:s.id, x:snap(x + s.L + 1.5), y:snap(y), r:0}); }
+  const rg = onRing ? {ring:onRing} : {};
+  state.items.push({k, sid:s.id, x:snap(x), y:snap(y), r:0, ...rg});
+  if (s.pair){ const k2 = uid++; state.items.push({k:k2, sid:s.id, x:snap(x + s.L + 1.5), y:snap(y), r:0, ...rg}); }
   sel = k; render();
 }
 
 /* pointer: drag stones on the board */
 function toMM(e){ const r = board.getBoundingClientRect(), k = vw / r.width; return {x: state.cx + (e.clientX - r.left - r.width/2)*k, y: state.cy + (e.clientY - r.top - r.height/2)*k}; }
-let drag = null;
+let drag = null, ringDrag = null;
 svg.addEventListener('pointerdown', e=>{
+  const rb = e.target.closest('.rband');
+  if (rb && !e.target.closest('.st')){
+    const i = +rb.dataset.ring; pushUndo(); svg.setPointerCapture(e.pointerId);
+    if (i !== (state.ringSel||0)){ state.ringSel = i; ringsUI(); render(); }
+    ringDrag = {i, py: toMM(e).y, y0: rings()[i].y, its: state.items.filter(it=>ringOf(it)===i).map(it=>[it, it.y]), moved:false};
+    sel = null; markSel(); drawBands(); return;
+  }
   const g = e.target.closest('.st');
   if (!g){
     if (sel!==null){ sel=null; pEdit = false; pSel = -1; markSel(); render(); }
@@ -769,6 +834,11 @@ svg.addEventListener('pointerdown', e=>{
   svg.setPointerCapture(e.pointerId); markSel();
 });
 svg.addEventListener('pointermove', e=>{
+  if (ringDrag){
+    const R = state.rings, d = toMM(e).y - ringDrag.py, ny = Math.max(-30, Math.min(10, ringDrag.y0 + d)), dy = ny - ringDrag.y0;
+    R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, y])=>{ it.y = +(y + dy).toFixed(2); }); ringDrag.moved = true;
+    drawBands(); render(); return;
+  }
   if (pts2.has(e.pointerId)){
     const prev = pts2.get(e.pointerId); pts2.set(e.pointerId, [e.clientX, e.clientY]);
     const r = board.getBoundingClientRect(), mmpx = vw / r.width;
@@ -791,7 +861,8 @@ const pts2 = new Map(); let pan = null;
 const endPan = e=>{ if (pts2.delete(e.pointerId)){ pan = null; if (!pts2.size) save(); } };
 svg.addEventListener('pointerup', endPan); svg.addEventListener('pointercancel', endPan);
 svg.addEventListener('wheel', e=>{ if (!e.ctrlKey && !root.classList.contains('fullMode')) return; e.preventDefault(); const m = toMM(e); zoomAt(Math.exp(e.deltaY*.0015), m.x, m.y); }, {passive:false});
-const endDrag = ()=>{ gGuide.innerHTML = ''; if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
+const endDrag = ()=>{ gGuide.innerHTML = '';
+  if (ringDrag){ if (!ringDrag.moved) undo.pop(); else save(); ringDrag = null; return; } if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
 svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
 
 /* keyboard on a selected stone */
@@ -817,8 +888,10 @@ $('tDup').onclick = ()=>{ const it=selItem(); if(!it) return; pushUndo(); const 
 $('tFront').onclick = ()=>{ const i=state.items.findIndex(x=>x.k===sel); if(i<0) return; pushUndo(); state.items.push(state.items.splice(i,1)[0]); render(); };
 function remove(){ const i=state.items.findIndex(x=>x.k===sel); if(i<0) return; pushUndo(); state.items.splice(i,1); sel=null; render(); }
 $('tDel').onclick = remove;
-$('tUndo').onclick = ()=>{ const u=undo.pop(); if(!u) return; state.items=JSON.parse(u); sel=null; $('tUndo').disabled=!undo.length; render(); };
-$('clear').onclick = ()=>{ if(!state.items.length) return; pushUndo(); state.items=[]; sel=null; render(); };
+$('tUndo').onclick = ()=>{ const u=undo.pop(); if(!u) return; const o = JSON.parse(u);
+  if (Array.isArray(o)) state.items = o; else { state.items = o.i; state.rings = o.r; state.ringSel = o.s; }
+  sel=null; $('tUndo').disabled=!undo.length; drawBands(); ringsUI(); render(); };
+$('clear').onclick = ()=>{ if(!state.items.length && !(state.rings && state.rings.length > 1)) return; pushUndo(); state.items=[]; sel=null; state.rings = null; state.ringSel = 0; drawBands(); ringsUI(); render(); };
 
 /* ---------- full screen ---------- */
 // in full screen, the metal, setting and skin tone controls move into a panel over the board (and back out after)
@@ -897,7 +970,7 @@ $('list').addEventListener('keydown', e=>{ const b=e.target.closest('.item'); if
 
 /* ---------- controls ---------- */
 const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
-const ringUI = ()=>{ $('skinRow').hidden = state.set==='tray'; $('ringBox').hidden = $('bandBox').hidden = $('fingerBox').hidden = state.set!=='ring'; $('chainBox').hidden = $('chainWBox').hidden = !['neck','wrist'].includes(state.set); $('lenBox').hidden = state.set!=='neck'; $('wristBox').hidden = $('braceBox').hidden = state.set!=='wrist';
+const ringUI = ()=>{ ringsUI(); $('skinRow').hidden = state.set==='tray'; $('ringBox').hidden = $('bandBox').hidden = $('fingerBox').hidden = state.set!=='ring'; $('chainBox').hidden = $('chainWBox').hidden = !['neck','wrist'].includes(state.set); $('lenBox').hidden = state.set!=='neck'; $('wristBox').hidden = $('braceBox').hidden = state.set!=='wrist';
   $('chainStyle').value = chainS(); $('chainW').value = String(chainT()); fitNote(); };
 function fitNote(){
   if (state.set!=='wrist'){ $('fitNote').hidden = true; return; }
@@ -909,7 +982,9 @@ $('ringSize').innerHTML = Array.from({length:21},(_,i)=>3+i*.5).map(v=>`<option 
 $('ringSize').value = '6.5';
 $('ringSize').addEventListener('change',()=>{ state.ringSize=+$('ringSize').value; drawBack(); save(); });
 $('fingerSel').addEventListener('change',()=>{ state.finger=$('fingerSel').value; drawBack(); save(); });
-$('bandW').addEventListener('change',()=>{ state.band=+$('bandW').value; drawBack(); save(); });
+$('bandW').addEventListener('change',()=>{ const v = +$('bandW').value;
+  if (state.rings && state.rings.length > 1){ state.rings[state.ringSel||0].band = v; if (!(state.ringSel||0)) state.band = v; } else { state.band = v; if (state.rings) state.rings[0].band = v; }
+  drawBands(); save(); });
 $('chainStyle').addEventListener('change',()=>{ if (state.set==='wrist') state.bChain=$('chainStyle').value; else state.chain=$('chainStyle').value; drawBack(); save(); });
 $('chainW').addEventListener('change',()=>{ const r0 = anchors(); if (state.set==='wrist') state.bW=+$('chainW').value; else state.chainW=+$('chainW').value; moveAlong(r0); drawBack(); render(); });
 $('wristSize').addEventListener('change',()=>{ const r0 = anchors(); state.wrist=+$('wristSize').value; moveAlong(r0); fitNote(); drawBack(); render(); });
@@ -1075,7 +1150,7 @@ function load(s){
   document.getElementById({yellow:'mt-y',white:'mt-w',rose:'mt-r',silver:'mt-s'}[state.metal] || 'mt-y').checked = true;
   document.getElementById({loose:'h-loose',prong:'h-prong',bezel:'h-bezel'}[state.hold] || 'h-prong').checked = true;
   $('zoom').value = state.zoom; $('snap').checked = state.snap; $('showGrid').checked = state.grid;
-  $('ringSize').value = String(state.ringSize ?? 6.5); $('fingerSel').value = state.finger || 'ring'; $('bandW').value = String(state.band ?? 2);
+  $('ringSize').value = String(state.ringSize ?? 6.5); $('fingerSel').value = state.finger || 'ring'; $('bandW').value = String(state.band ?? 2); state.ringSel = state.ringSel || 0; ringsUI();
   $('chainStyle').value = state.chain || 'cable'; $('chainW').value = String(state.chainW ?? 1.5); $('neckLen').value = String(state.neckLen ?? 18); state.cx = state.cx || 0; state.cy = state.cy ?? (SETS[state.set]||{}).cy ?? 0; ringUI();
   sel = null; state.skin = state.skin ?? 7; applySkin(); applyMetal(); view(); render();
 }
@@ -1103,27 +1178,29 @@ async function unpack(t){
   if (t[0]==='z'){ const ds = new DecompressionStream('deflate-raw'); return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text()); }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-const KEEP = ['set','metal','hold','st','ringSize','finger','band','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy'];
+const KEEP = ['set','metal','hold','st','ringSize','finger','band','rings','ringSel','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy'];
 function designOf(){
   const d = {}; KEEP.forEach(k=>d[k]=state[k]);
-  d.items = state.items.filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st,pr,hang})=>({sid,x,y,r,...(st?{st}:{}),...(pr?{pr}:{}),...(hang?{hang}:{})}));
+  d.items = state.items.filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st,pr,hang,ring})=>({sid,x,y,r,...(st?{st}:{}),...(pr?{pr}:{}),...(hang?{hang}:{}),...(ring?{ring}:{})}));
   return d;
 }
 const fr = v=> String(v).replace('.25','¼').replace('.75','¾').replace('.5','½');
 function specText(){
   const M = {yellow:'14k yellow gold', white:'14k white gold', rose:'14k rose gold', silver:'sterling silver'}, its = state.items.map(i=>({i, s:byId(i.sid)})).filter(o=>o.s);
   const CH = {cable:'cable', box:'box', rope:'rope', snake:'snake', figaro:'figaro', paperclip:'paperclip'};
-  const piece = state.set==='ring' ? `Ring, US size ${state.ringSize}, ${state.band} mm band, for the ${({index:'index',middle:'middle',ring:'ring',pinky:'little'})[state.finger||'ring']} finger`
+  const FN = ({index:'index',middle:'middle',ring:'ring',pinky:'little'})[state.finger||'ring'];
+  const piece = stacked() ? `Ring stack of ${rings().length}, US size ${state.ringSize}, for the ${FN} finger (${rings().map((r,i)=>`ring ${i+1}: ${r.band} mm band`).join('; ')})`
+    : state.set==='ring' ? `Ring, US size ${state.ringSize}, ${state.band} mm band, for the ${FN} finger`
     : state.set==='neck' ? `Necklace, ${state.neckLen}" ${CH[state.chain]} chain, ${state.chainW} mm`
     : state.set==='wrist' ? `Bracelet, ${fr(state.brace)}" ${CH[state.bChain]} chain, ${state.bW} mm (for a ${fr(state.wrist)}" wrist)`
     : state.set==='ear' ? 'Earrings' : 'Loose stones, laid out together';
   const L = ['THE GEM DUNBAR · DESIGN SPEC', '', `Piece: ${piece}`, `Metal: ${M[state.metal]}`, '', `Stones (${its.length}):`];
-  const groups = []; its.forEach(o=>{ const key = o.s.id + JSON.stringify(cfgOf(o.i)) + (o.i.pr ? 'p' : ''); const g = groups.find(g=>g.key===key); if (g) g.n++; else groups.push({key, ...o, n:1}); });
+  const groups = []; its.forEach(o=>{ const key = o.s.id + JSON.stringify(cfgOf(o.i)) + (o.i.pr ? 'p' : '') + (stacked() ? 'r'+ringOf(o.i) : ''); const g = groups.find(g=>g.key===key); if (g) g.n++; else groups.push({key, ...o, n:1}); });
   groups.forEach(({i,s,n:cnt},n)=>{
     const c = cfgOf(i); let how;
     if (c.hold==='prong'){ const P = outline(s), cnt = i.pr ? i.pr.length : prongSpots(P, edgeInfo(P), c.n).length; how = `${cnt} ${c.tip==='claw'?'claw':'round'} prongs, ${prongMM(s,c)} mm${i.pr?', placed by hand (see layout)':''}`; }
     else how = c.hold==='bezel' ? `${c.half?'half':'full'} bezel, ${rimMM(s,c)} mm rim` : 'loose';
-    L.push(`${n+1}. ${cnt>1 ? cnt + ' × ' : ''}${s.own ? s.name + ' (customer’s own stone, ' + (s.how||'measured') + ')' : s.label}, ${s.est?'about ':''}${s.L} × ${s.W} mm${s.ct ? ', ' + s.ct + ' ct' : ''}`);
+    L.push(`${n+1}. ${stacked() ? `Ring ${ringOf(i)+1}: ` : ''}${cnt>1 ? cnt + ' × ' : ''}${s.own ? s.name + ' (customer’s own stone, ' + (s.how||'measured') + ')' : s.label}, ${s.est?'about ':''}${s.L} × ${s.W} mm${s.ct ? ', ' + s.ct + ' ct' : ''}`);
     L.push(`   Setting: ${how}`);
     if (!s.own && s.url) L.push(`   ${location.origin}${s.url}`);
   });
@@ -1146,7 +1223,7 @@ $('shareBtn').onclick = openShare;
 // open this design on the try-on page, and bring every layout saved here along with it, so try-on can show them all
 const TRY_BASE = (CFG.tryUrl || '/pages/try-it-on') + '#s=';
 const designFrom = st=>{ const d = {}; KEEP.forEach(k=>d[k]=st[k]); d.hold = st.hold;
-  d.items = (st.items||[]).filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st:c,pr})=>({sid,x,y,r,...(c?{st:c}:{}),...(pr?{pr}:{})})); return d; };
+  d.items = (st.items||[]).filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st:c,pr,ring})=>({sid,x,y,r,...(c?{st:c}:{}),...(pr?{pr}:{}),...(ring?{ring}:{})})); return d; };
 $('tryBtn').onclick = ()=>{
   const saved = getSaved().map(l=>({name:l.name, d:designFrom(l.state)})).filter(l=>l.d.items.length);
   if (!state.items.length && !saved.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
@@ -1732,7 +1809,7 @@ const uniqStones = ()=> [...new Set(state.items.map(i=>byId(i.sid)).filter(Boole
 function finLine(){
   const u = uniqStones(), holds = new Set(state.items.map(i=>cfgOf(i).hold));
   const ct = u.reduce((a,s)=>a+(parseFloat(s.ct)||0),0);
-  return [METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
+  return [stacked() ? `Stack of ${rings().length}` : '', METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
 }
 // the board drawn large, cropped square around the stones, with a soft spotlight
 async function beauty(S){
