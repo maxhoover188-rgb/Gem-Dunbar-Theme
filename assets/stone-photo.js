@@ -45,7 +45,11 @@ function fitShape(d, dist, A, w, h, key, L, W){
     else if (Math.abs(u-(u0+u1)/2) < (u1-u0)*.25 && Math.abs(v-(v0+v1)/2) < (v1-v0)*.25) core.push(p); }
   let plate = med3(band); const body = med3(core);
   if (plate && (band.length < 40 || !body || Math.max(...plate.map((q,i)=>Math.abs(q-body[i]))) < 55)) plate = null;
-  const stoneAt = p=>{ if (p < 0 || dist[p] <= 28) return false; if (!plate) return true; const o = p*4; return Math.max(Math.abs(d[o]-plate[0]), Math.abs(d[o+1]-plate[1]), Math.abs(d[o+2]-plate[2])) > 30; };
+  // a stone that is clearly darker or more colorful than a pale plate: pale greyish pixels at its edge are plate
+  const bodyHi = body ? Math.max(...body) : 255, bodyCh = body ? bodyHi - Math.min(...body) : 0, usePale = !!body && (bodyHi < 170 || bodyCh > 70);
+  const stoneAt = p=>{ if (p < 0 || dist[p] <= 28) return false; const o = p*4;
+    if (usePale){ const hi = Math.max(d[o],d[o+1],d[o+2]), lo = Math.min(d[o],d[o+1],d[o+2]); if (hi > 150 && hi-lo < 90 && hi > bodyHi + 35) return false; }
+    if (!plate) return true; return Math.max(Math.abs(d[o]-plate[0]), Math.abs(d[o+1]-plate[1]), Math.abs(d[o+2]-plate[2])) > 30; };
   const onStone = (fixed, lo, hi, alongU)=>{ let n = 0, k = 0; for (let q = lo + (hi-lo)*.2; q <= hi - (hi-lo)*.2; q++){ n++; if (stoneAt(alongU ? pix(q, fixed) : pix(fixed, q))) k++; } return n ? k/n : 1; };
   const mu = (u1-u0)*(plate ? .2 : .08), mv = (v1-v0)*(plate ? .2 : .08);
   for (let i=0; i<mu && onStone(u1, v0, v1, false) < .65; i++) u1--;
