@@ -299,14 +299,16 @@ const visVB = ()=> [state.cx-vw/2, state.cy-vh/2, vw, vh];
 function commitView(r){
   vw = state.zoom; vh = vw * (r.height / r.width || .75);
   const vb = `${state.cx-vw} ${state.cy-vh} ${vw*2} ${vh*2}`;
-  for (const s of [svg, $('glow')]) if (s){ s.setAttribute('viewBox', vb); s.style.transform = ''; }
+  svg.setAttribute('viewBox', vb); svg.style.transform = '';
+  const g = $('glow'); if (g){ g.setAttribute('viewBox', visVB().join(' ')); g.style.transform = ''; }
   drawn = {cx:state.cx, cy:state.cy, z:state.zoom};
 }
 function scaleBar(r){
   const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
   $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
 }
-function viewFast(){ if (!fastRaf) fastRaf = requestAnimationFrame(()=>{ fastRaf = 0; viewNow(); }); clearTimeout(settleT); settleT = setTimeout(view, 160); }
+let lastMove = 0;
+function viewFast(){ lastMove = performance.now(); if (!fastRaf) fastRaf = requestAnimationFrame(()=>{ fastRaf = 0; viewNow(); }); clearTimeout(settleT); settleT = setTimeout(view, 160); }
 function viewNow(){
   const r = board.getBoundingClientRect();
   if (!drawn){ commitView(r); scaleBar(r); return; }
@@ -614,12 +616,12 @@ function lipSVG(s, c, P, E){
 let pEdit = false, pSel = -1, pDrag = null;
 const spotsOf = (it, c, P, E)=> it && it.pr ? it.pr : prongSpots(P, E, c.n);
 function prongSVG(s, c, P, E, it){
-  const d = prongMM(s,c), spots = spotsOf(it, c, P, E), editing = pEdit && it && it.k===sel;
+  const d = prongMM(s,c), spots = spotsOf(it, c, P, E), editing = it && it.k===sel;
   let extra = '';
   if (editing){
-    const hr = Math.max(d*1.1, vw/45);
-    extra = `<path d="${pathOf(P)}" fill="none" stroke="#fff" stroke-width="${(vw/500).toFixed(3)}" stroke-dasharray="${(vw/150).toFixed(2)} ${(vw/200).toFixed(2)}" opacity=".9" pointer-events="none"/>` +
-      spots.map((i,j)=>`<circle class="ph" data-pi="${j}" cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${hr.toFixed(3)}"/>` + (j===pSel ? `<circle cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${(d*.9).toFixed(3)}" fill="none" stroke="#F2A097" stroke-width="${(vw/350).toFixed(3)}" pointer-events="none"/>` : '')).join('');
+    // an easy-to-grab spot on each prong, kept small enough on little stones that the middle still moves the stone
+    const hr = Math.min(Math.max(d*.9, vw/55), .3*Math.min(s.L, s.W));
+    extra = spots.map((i,j)=>`<circle class="ph" data-pi="${j}" cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${hr.toFixed(3)}"/>` + (j===pSel ? `<circle cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${(d*.9).toFixed(3)}" fill="none" stroke="#F2A097" stroke-width="${(vw/350).toFixed(3)}" pointer-events="none"/>` : '')).join('');
   }
   return spots.map(i=>{
     const p = P[i], e = E[i], ang = Math.atan2(e.n[1], e.n[0])*180/Math.PI;
@@ -665,10 +667,9 @@ function syncDet(){
   $('pCountT').textContent = it && it.pr ? `${cnt} prongs · custom` : c.n==='auto' && !it ? 'Auto' : `${cnt} prongs`;
   $('pMinus').disabled = cnt !== 'auto' && cnt <= 2; $('pPlus').disabled = cnt !== 'auto' && cnt >= 12;
   $('pAuto').setAttribute('aria-pressed', !(it && it.pr) && c.n==='auto');
-  $('pEditRow').hidden = !it || c.hold!=='prong'; if (!it || c.hold!=='prong') pEdit = false;
-  $('pEdit').setAttribute('aria-pressed', pEdit); $('pEdit').textContent = pEdit ? 'Done' : 'Move prongs';
-  $('pDel').hidden = !pEdit || pSel < 0;
-  $('pHint').textContent = pEdit ? 'Drag a prong along the edge. Tap the dotted edge to add one. Tap Done when finished.' : 'Place each prong yourself for odd shapes';
+  $('pEditRow').hidden = c.hold!=='prong';
+  $('pDel').hidden = !it || pSel < 0;
+  $('pHint').textContent = !it ? 'Tap a stone on the board to move its prongs.' : pSel >= 0 ? 'Drag it along the edge, or remove it.' : 'Drag any prong along the edge to move it. Tap one to remove it.';
   set('pw', c.wt); set('pt', c.tip); set('bw', c.rim); set('bh', c.half ? 'half' : 'full');
   const s = it && byId(it.sid);
   $('detMM').textContent = s ? (c.hold==='prong' ? `${prongMM(s,c)} mm prongs on this ${s.L} × ${s.W} mm stone` : c.hold==='bezel' ? `${rimMM(s,c)} mm rim on this ${s.L} × ${s.W} mm stone` : '') : 'Sizes scale with each stone. Tap a stone to see it in mm.';
@@ -751,15 +752,8 @@ svg.addEventListener('pointerdown', e=>{
     return;
   }
   const k = +g.dataset.k, it = state.items.find(i=>i.k===k), p = toMM(e);
-  if (pEdit && k===sel){
-    pushUndo(); svg.setPointerCapture(e.pointerId);
-    const h = e.target.closest('.ph');
-    if (h){ it.pr = curSpots(it); pDrag = {it, j:+h.dataset.pi, moved:false}; return; }
-    // a tap near the edge adds a prong there; a press inside the stone still moves the stone
-    const lp = localPt(it, e), P = outline(byId(it.sid)), ei = edgeIndex(it, e), dEdge = Math.hypot(P[ei][0]-lp[0], P[ei][1]-lp[1]);
-    if (dEdge < Math.max(1.2, vw/60)){ it.pr = curSpots(it); if (it.pr.length < 12){ it.pr.push(freeIndex(it, ei, -1)); pSel = it.pr.length-1; } render(); return; }
-    undo.pop(); svg.releasePointerCapture?.(e.pointerId);
-  }
+  const h = k===sel && e.target.closest('.ph');
+  if (h){ pushUndo(); svg.setPointerCapture(e.pointerId); pDrag = {it, j:+h.dataset.pi, moved:false}; return; }
   if (k!==sel){ pEdit = false; pSel = -1; }
   sel = k; pushUndo(); drag = {it, dx:it.x-p.x, dy:it.y-p.y, moved:false};
   svg.setPointerCapture(e.pointerId); markSel();
@@ -775,7 +769,7 @@ svg.addEventListener('pointermove', e=>{
     } else if (pan){ state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; viewFast(); }
     return;
   }
-  if (pDrag){ pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
+  if (pDrag){ if (!pDrag.moved) pDrag.it.pr = curSpots(pDrag.it); pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
   if (!drag) return; const p = toMM(e);
   const al = align(drag.it, p.x+drag.dx, p.y+drag.dy);
   drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false;
@@ -965,7 +959,6 @@ function stepProngs(dir){
 $('pMinus').onclick = ()=> stepProngs(-1);
 $('pPlus').onclick = ()=> stepProngs(1);
 $('pAuto').onclick = ()=>{ const it = state.items.find(i=>i.k===sel); pushUndo(); if (it){ delete it.pr; if (it.st) it.st.n = 'auto'; else state.st.n = 'auto'; } else state.st.n = 'auto'; pSel = -1; render(); };
-$('pEdit').onclick = ()=>{ pEdit = !pEdit; pSel = -1; render(); };
 $('pDel').onclick = ()=> stepProngs(-1);
 // nearest point on a stone's edge to where you tapped
 function localPt(it, e){ const p = toMM(e), a = -it.r*Math.PI/180, dx = p.x-it.x, dy = p.y-it.y; return [dx*Math.cos(a) - dy*Math.sin(a), dx*Math.sin(a) + dy*Math.cos(a)]; }
@@ -1616,11 +1609,16 @@ function sweep(){
 }
 setInterval(sweep, 30000);
 var swept = false;
-let sheenRaf = 0;
+let sheenRaf = 0, sheenAt = 0, sx0 = -1, sy0 = -1;
 function moveSheen(fx, fy){
-  if (calm || sheenRaf) return;
+  // the light holds still while you move the view or a stone, only follows a real change, and at most 30 times a second
+  const t = performance.now();
+  if (calm || sheenRaf || drag || pDrag || pts2.size || t - lastMove < 400 || t - sheenAt < 33) return;
+  fx = Math.max(0, Math.min(1, fx)); fy = Math.max(0, Math.min(1, fy));
+  if (Math.abs(fx - sx0) + Math.abs(fy - sy0) < .02) return;
+  sheenAt = t; sx0 = fx; sy0 = fy;
   sheenRaf = requestAnimationFrame(()=>{ sheenRaf = 0; const g = $('sheen'); if (!g) return;
-    g.setAttribute('cx', (.2 + .6*Math.max(0, Math.min(1, fx))).toFixed(3)); g.setAttribute('cy', (.15 + .5*Math.max(0, Math.min(1, fy))).toFixed(3)); });
+    g.setAttribute('cx', (.2 + .6*fx).toFixed(3)); g.setAttribute('cy', (.15 + .5*fy).toFixed(3)); });
 }
 board.addEventListener('pointermove', e=>{ const r = board.getBoundingClientRect(); moveSheen((e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height); });
 // phones that report their tilt without asking (most Android phones); iPhones keep the passing glint

@@ -33,7 +33,7 @@
 .gd-studio .pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .gd-studio .pEditRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.gd-studio .pEditRow[hidden]{display:none}
 .gd-studio .pill[hidden]{display:none}
-.gd-studio .ph{cursor:grab;fill:transparent}
+.gd-studio .ph{cursor:grab;fill:transparent;touch-action:none}
 .gd-studio .detMM{margin:0;font-size:13px;color:var(--sub)}
 .gd-studio .linkBtn{border:0;background:none;color:var(--rust);font-size:14px;text-decoration:underline;cursor:pointer;min-height:36px;padding:0 4px}
 .gd-studio .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
@@ -46,7 +46,8 @@
 .gd-studio .board{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:#2E2420;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
 @media (max-width:600px){.gd-studio .board{aspect-ratio:1/1}}
 .gd-studio .board svg{display:block;width:100%;height:100%}
-.gd-studio .board #svg,.gd-studio .board #glow{position:absolute;left:-50%;top:-50%;width:200%;height:200%;transform-origin:50% 50%}
+.gd-studio .board #svg{position:absolute;left:-50%;top:-50%;width:200%;height:200%;transform-origin:50% 50%}
+.gd-studio .board #glow{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%}
 .gd-studio .board #glow{pointer-events:none;will-change:transform}
 .gd-studio .board #svg{will-change:transform}
 .gd-studio .st{cursor:grab}
@@ -278,7 +279,7 @@
     <div class="detHead"><b id="detFor">All stones</b><label class="chk" id="detOnly" hidden><input type="checkbox" id="onlySel"> Just this stone</label><button type="button" class="linkBtn" id="detMatch" hidden>Match the others</button></div>
     <div class="detOpts" id="detP"><div class="pCount" role="group" aria-label="Number of prongs"><button type="button" id="pMinus" aria-label="One less prong">−</button><span id="pCountT" aria-live="polite">Auto</span><button type="button" id="pPlus" aria-label="One more prong">+</button></div><button type="button" class="pill" id="pAuto">Auto</button><div class="seg sm" role="radiogroup" aria-label="Prong weight"><input type="radio" name="pw" id="pw-fine" value="fine"><label for="pw-fine">Fine</label><input type="radio" name="pw" id="pw-std" value="std"><label for="pw-std">Standard</label><input type="radio" name="pw" id="pw-heavy" value="heavy"><label for="pw-heavy">Heavy</label></div><div class="seg sm" role="radiogroup" aria-label="Prong tips"><input type="radio" name="pt" id="pt-round" value="round"><label for="pt-round">Round</label><input type="radio" name="pt" id="pt-claw" value="claw"><label for="pt-claw">Claw</label></div></div>
     <div class="detOpts" id="detB" hidden><div class="seg sm" role="radiogroup" aria-label="Rim weight"><input type="radio" name="bw" id="bw-thin" value="thin"><label for="bw-thin">Thin</label><input type="radio" name="bw" id="bw-std" value="std"><label for="bw-std">Standard</label><input type="radio" name="bw" id="bw-bold" value="bold"><label for="bw-bold">Bold</label></div><div class="seg sm" role="radiogroup" aria-label="Bezel style"><input type="radio" name="bh" id="bh-full" value="full"><label for="bh-full">Full</label><input type="radio" name="bh" id="bh-half" value="half"><label for="bh-half">Half</label></div></div>
-    <div class="pEditRow" id="pEditRow" hidden><button type="button" class="pill" id="pEdit" aria-pressed="false">Move prongs</button><button type="button" class="pill" id="pDel" hidden>Remove this prong</button><span class="detMM" id="pHint"></span></div>
+    <div class="pEditRow" id="pEditRow" hidden><button type="button" class="pill" id="pDel" hidden>Remove this prong</button><span class="detMM" id="pHint"></span></div>
     <p class="detMM" id="detMM"></p>
   </div>
   <div class="row2" id="skinRow" hidden>
