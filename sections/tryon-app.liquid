@@ -83,6 +83,7 @@
 .gd-tryon .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .gd-tryon .ghost{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(246,237,228,.5);background:transparent;color:#F6EDE4;cursor:pointer;display:inline-flex;align-items:center}
 .gd-tryon .panel{padding:18px 16px 0;display:grid;gap:18px}
+.gd-tryon .pNote{display:block;font-size:12px;opacity:.75;font-style:italic;margin-top:2px}.gd-tryon .pNote[hidden]{display:none}
 .gd-tryon .seg{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
 .gd-tryon .seg input{position:absolute;opacity:0;pointer-events:none}
 .gd-tryon .seg label{min-height:44px;display:grid;place-items:center;border-radius:999px;cursor:pointer;font-weight:500;font-size:15px}
@@ -141,7 +142,7 @@
     </div>
   </div>
   <button class="flip" id="flip" type="button" aria-label="Switch camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h13l-3-3M21 17H8l3 3"/></svg></button>
-  <div class="pill" aria-live="polite"><span><b id="pName"></b><br><span id="pSize"></span></span><span class="st" id="pStatus">Ready</span></div>
+  <div class="pill" aria-live="polite"><span><b id="pName"></b><br><span id="pSize"></span><span class="pNote" id="pNote" hidden></span></span><span class="st" id="pStatus">Ready</span></div>
 </div>
 <section class="panel" aria-label="Try-on settings">
   <div class="seg" role="radiogroup" aria-label="Where to try it" style="--n:4">

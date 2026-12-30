@@ -389,6 +389,11 @@ function updatePill(){
   if (!cur){ $('pName').textContent = 'No stone picked'; $('pSize').textContent = drop.length ? 'Pick a stone below' : 'Add your own stone below'; return; }
   $('pName').textContent = cur.name;
   $('pSize').textContent = `${cur.est&&!cur.own?'about ':''}${cur.L} × ${cur.W} mm · ${cur.ct}`;
+  // a design worn somewhere other than what it was laid out for: say so, quietly
+  const made = cur.design && cur.src && where(cur.src), now = mode();
+  const AS = {ring:'on a finger', wrist:'on the wrist', neck:'as a pendant', ear:'as earrings'}, OF = {ring:'Ring', wrist:'Bracelet', neck:'Necklace', ear:'Earring'};
+  $('pNote').hidden = !(made && made !== now);
+  if (made && made !== now) $('pNote').textContent = `${OF[made]} design, shown ${AS[now]}`;
 }
 function setStatus(t){ $('pStatus').textContent = t; }
 function drawIdle(){ $('idleGem').hidden = !cur; if (cur) $('idleGem').src = cur.thumb; }
@@ -1195,6 +1200,7 @@ async function resume(){
 }
 function modeChanged(){
   const m = mode();
+  updatePill();
   $('sizeBox').hidden = faceMode(); $('earSeg').hidden = m!=='ear'; $('fingerSeg').hidden = m!=='ring'; last=null; smooth=null;
   if (source===shot) shot.decode().then(placeOnPhoto);
 }
