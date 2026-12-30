@@ -789,14 +789,27 @@ function add(s, x=0, y=0, dropped=false){
   if (state.set==='ring'){
     const R = rings();
     if (dropped){ let bd = 1e9; R.forEach((r,i)=>{ const d = Math.abs(r.y - y); if (d < bd){ bd = d; onRing = i; } }); }
-    else { onRing = Math.min(state.ringSel||0, R.length-1); x = 0; y = R[onRing].y; }
+    else {
+      onRing = Math.min(state.ringSel||0, R.length-1); x = 0;
+      // the first stone on a new ring: move the ring so the stone clears the rings already below it
+      if (R.length > 1 && !state.items.some(i=>ringOf(i)===onRing)){
+        const others = state.items.filter(i=>ringOf(i)!==onRing).map(i=>{ const o = byId(i.sid); return o ? i.y - (i.r%180 ? o.L : o.W)/2 : 0; });
+        const top = Math.min(...others, ...R.filter((_,j)=>j!==onRing).map(r=>r.y - r.band/2));
+        state.rings[onRing].y = +Math.max(-30, Math.min(R[onRing].y, top - 1 - s.W/2)).toFixed(1); drawBands();
+      }
+      y = R[onRing].y;
+    }
   }
   // find the nearest open spot, spiraling out, so stones don't pile up
   const rad = st => Math.hypot(st.L, st.W)/2;
-  const free = (px,py,r)=>state.items.every(i=>{ const o=byId(i.sid); return !o || Math.hypot(i.x-px,i.y-py) > r + rad(o) + .8; });
+  const mates = state.set==='ring' ? state.items.filter(i=>ringOf(i)===onRing) : state.items;
+  const free = (px,py,r)=>mates.every(i=>{ const o=byId(i.sid); return !o || Math.hypot(i.x-px,i.y-py) > r + rad(o) + .8; });
+  if (state.set==='ring' && !dropped && mates.length){
+    for (let d=0; d<40; d+=.5){ for (const px of [d, -d]){ if (mates.every(i=>{ const o=byId(i.sid); return !o || Math.abs(i.x-px) > s.L/2 + (i.r%180 ? o.W : o.L)/2 + .6 || Math.abs(i.y-y) > s.W/2 + (i.r%180 ? o.L : o.W)/2; })){ x = px; d = 99; break; } } }
+  }
   if (!dropped && (state.set==='neck' || state.set==='wrist') && state.items.length){ const last = state.items[state.items.length-1]; x = last.x; y = last.y; }
   const r0 = rad(s); let best = null;
-  for (let ring=0; ring<60 && !best; ring++){
+  for (let ring=0; ring<60 && !best && !(state.set==='ring' && !dropped); ring++){
     const steps = Math.max(1, ring*6);
     for (let k=0; k<steps; k++){ const a = k/steps*Math.PI*2, px = x + Math.cos(a)*ring*1.5, py = y + Math.sin(a)*ring*1.5; if (free(px,py,r0)){ best=[px,py]; break; } }
   }
