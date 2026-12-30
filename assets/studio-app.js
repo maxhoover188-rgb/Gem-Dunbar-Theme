@@ -428,6 +428,8 @@ const sizeOf = r=> +(r.size ?? state.ringSize ?? 6.5);
 const fdOf = r=> 11.63 + 0.8128*sizeOf(r);
 const ringOf = it=> Math.min(it.ring || 0, rings().length - 1);
 const stacked = ()=> state.set==='ring' && rings().length > 1;
+let ringFocus = false;
+const dimOf = it=> stacked() && (sel !== null || ringFocus) && ringOf(it) !== (state.ringSel||0);
 const spread = ()=> state.set==='ring' && new Set(rings().map(fingerOf)).size > 1;
 // where each finger's ring line sits on the board, and which way the finger leans.
 // One finger in use: that finger points straight up with its ring line at (0, 0), as always.
@@ -469,7 +471,7 @@ function drawBands(){
   const R = rings(), many = R.length > 1, FR = frames();
   R.forEach((r,i)=>{
     const c = ringAt(i, FR), fd = fdOf(r), g = el('g',{transform:`translate(${c.x.toFixed(2)} ${c.y.toFixed(2)}) rotate(${c.ang})`},gBands);
-    el('rect',{x:-fd/2-.6, y:-r.band/2, width:fd+1.2, height:r.band, rx:r.band/2, fill:'url(#band)', opacity: many && i!==(state.ringSel||0) ? .8 : 1},g);
+    el('rect',{x:-fd/2-.6, y:-r.band/2, width:fd+1.2, height:r.band, rx:r.band/2, fill:'url(#band)', opacity: many && (sel !== null || ringFocus) && i!==(state.ringSel||0) ? .8 : 1},g);
     // a wider strip you can grab to slide the ring along its finger (only once there's more than one)
     if (many) el('rect',{class:'rband', 'data-ring':i, x:-fd/2-3, y:-Math.max(3, r.band/2+1.5), width:fd+6, height:Math.max(6, r.band+3), fill:'transparent'},g);
   });
@@ -484,7 +486,7 @@ function ringsUI(){
   $('ringDel').hidden = R.length < 2;
   $('bandW').value = String(R[cur].band); $('fingerSel').value = fingerOf(R[cur]); $('ringSize').value = String(sizeOf(R[cur]));
 }
-function pickRing(i){ state.ringSel = i; ringsUI(); drawBands(); render(); save(); }
+function pickRing(i){ state.ringSel = i; ringFocus = true; ringsUI(); drawBands(); render(); save(); }
 $('ringTabs').addEventListener('click', e=>{ const b = e.target.closest('[data-ring]'); if (b){ sel = null; pickRing(+b.dataset.ring); } });
 // every ring carries its own finger and size once there's more than one
 const fullRings = ()=> rings().map(r=>({...r, finger:fingerOf(r), size:sizeOf(r)}));
@@ -496,7 +498,7 @@ $('ringAdd').onclick = ()=>{
   const same = R.map((r,i)=>({r,i})).filter(o=>o.r.finger===k);
   const tops = [...same.map(o=>o.r.y - o.r.band/2), ...state.items.filter(it=>R[ringOf(it)].finger===k).map(it=>{ const s = byId(it.sid), i = ringOf(it); return s ? toRing(i, it.x, it.y, FR)[1] + R[i].y - Math.max(s.L, s.W)/2 : 0; })];
   R.push({y: +Math.max(-30, Math.min(...tops) - 2 - base.band/2).toFixed(1), band:base.band, finger:k, size:base.size});
-  state.rings = R; sel = null; state.ringSel = R.length - 1;
+  state.rings = R; sel = null; state.ringSel = R.length - 1; ringFocus = true;
   ringsUI(); drawBands(); render(); save();
   $('sumDetail').textContent = 'Ring added. New stones go on it. Pick a finger for it, or drag its band to slide it.';
 };
@@ -749,7 +751,7 @@ function render(){
   gSt.innerHTML = state.items.map(it=>{
     const s = byId(it.sid); if (!s) return '';
     const w = s.L, h = s.W, c = cfgOf(it), P = c.hold==='loose' ? null : outline(s), E = P && edgeInfo(P);
-    return `<g class="st${it.k===sel?' sel':''}${stacked() && ringOf(it)!==(state.ringSel||0) ? ' dim' : ''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
+    return `<g class="st${it.k===sel?' sel':''}${dimOf(it) ? ' dim' : ''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
       ${c.hold==='bezel' ? '' : softShadow(pathOf(P || outline(s)), .7)}
       ${pending(s) ? `<ellipse rx="${w/2}" ry="${h/2}" fill="#fff" opacity=".18"/>` : `<image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none"/>`}
@@ -793,7 +795,8 @@ function setDet(k, v){
 }
 // selection only: change classes and buttons, leave the stones as they are
 function markSel(){
-  if (sel !== null && stacked()){ const it = state.items.find(i=>i.k===sel); if (it && ringOf(it) !== (state.ringSel||0)){ state.ringSel = ringOf(it); ringsUI(); drawBands(); gSt.querySelectorAll('.st').forEach(g=>{ const o = state.items.find(i=>i.k===+g.dataset.k); g.classList.toggle('dim', !!o && ringOf(o) !== state.ringSel); }); } }
+  if (sel !== null && stacked()){ const it = state.items.find(i=>i.k===sel); if (it && ringOf(it) !== (state.ringSel||0)){ state.ringSel = ringOf(it); ringsUI(); } }
+  if (state.set==='ring'){ drawBands(); gSt.querySelectorAll('.st').forEach(g=>{ const o = state.items.find(i=>i.k===+g.dataset.k); g.classList.toggle('dim', !!o && dimOf(o)); }); }
   gSt.querySelectorAll('.st').forEach(g=>g.classList.toggle('sel', +g.dataset.k===sel));
   ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
   syncDet();
@@ -880,13 +883,13 @@ svg.addEventListener('pointerdown', e=>{
   const rb = e.target.closest('.rband');
   if (rb && !e.target.closest('.st')){
     const i = +rb.dataset.ring; pushUndo(); svg.setPointerCapture(e.pointerId);
-    if (i !== (state.ringSel||0)){ state.ringSel = i; ringsUI(); render(); }
+    ringFocus = true; if (i !== (state.ringSel||0)){ state.ringSel = i; ringsUI(); render(); }
     const p0 = toMM(e); ringDrag = {i, p0, y0: rings()[i].y, ang: ringAt(i).ang, its: state.items.filter(it=>ringOf(it)===i).map(it=>[it, it.x, it.y]), moved:false};
     sel = null; markSel(); drawBands(); return;
   }
   const g = e.target.closest('.st');
   if (!g){
-    if (sel!==null){ sel=null; pEdit = false; pSel = -1; markSel(); render(); }
+    if (sel!==null || ringFocus){ sel=null; ringFocus = false; pEdit = false; pSel = -1; markSel(); render(); }
     pts2.set(e.pointerId, [e.clientX, e.clientY]); svg.setPointerCapture(e.pointerId);
     pan = pts2.size===1 ? {x:e.clientX, y:e.clientY, cx:state.cx, cy:state.cy} : null;
     return;
