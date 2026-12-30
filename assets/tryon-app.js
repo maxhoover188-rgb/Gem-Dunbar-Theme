@@ -96,9 +96,21 @@ function fitShape(d, dist, A, w, h, key, L, W){
   for (let k=-10; k<=10; k++){ const t = Math.max(-.35, Math.min(.35, t0 + k*Math.PI/360)); const B = boxAt(t); if (B.area < best.area*.985) best = B; }
   const t = best.t, c = Math.cos(t), s = Math.sin(t);
   // pull each side in until it sits on the stone, not on paper, shadow or a plate edge
-  const at = (u,v)=>{ const x = Math.round(cx + u*c - v*s), y = Math.round(cy + u*s + v*c); return (x<0||y<0||x>=w||y>=h) ? 0 : dist[y*w+x]; };
-  const onStone = (fixed, lo, hi, alongU)=>{ let n = 0, k = 0; for (let q = lo + (hi-lo)*.2; q <= hi - (hi-lo)*.2; q++){ n++; if ((alongU ? at(q, fixed) : at(fixed, q)) > 28) k++; } return n ? k/n : 1; };
-  let {u0, u1, v0, v1} = best; const mu = (u1-u0)*.08, mv = (v1-v0)*.08;
+  const pix = (u,v)=>{ const x = Math.round(cx + u*c - v*s), y = Math.round(cy + u*s + v*c); return (x<0||y<0||x>=w||y>=h) ? -1 : y*w+x; };
+  let {u0, u1, v0, v1} = best;
+  // a clear display plate behind the stone shows as a pale, greyish band along some sides: learn its color,
+  // unless the stone itself is that pale (then it can't be told apart, and nothing is taken off for it)
+  const med3 = L=>{ if (!L.length) return null; const m = k=>{ const v = L.map(p=>d[p*4+k]).sort((a,b)=>a-b); return v[v.length>>1]; }; return [m(0), m(1), m(2)]; };
+  const band = [], core = [], bu = (u1-u0)*.12, bv = (v1-v0)*.12;
+  for (let v=v0; v<=v1; v+=1) for (let u=u0; u<=u1; u+=1){ const p = pix(u,v); if (p < 0 || dist[p] <= 28) continue;
+    const o = p*4, hi = Math.max(d[o],d[o+1],d[o+2]), lo = Math.min(d[o],d[o+1],d[o+2]);
+    if (u-u0 < bu || u1-u < bu || v-v0 < bv || v1-v < bv){ if (hi > 165 && hi-lo < 70) band.push(p); }
+    else if (Math.abs(u-(u0+u1)/2) < (u1-u0)*.25 && Math.abs(v-(v0+v1)/2) < (v1-v0)*.25) core.push(p); }
+  let plate = med3(band); const body = med3(core);
+  if (plate && (band.length < 40 || !body || Math.max(...plate.map((q,i)=>Math.abs(q-body[i]))) < 55)) plate = null;
+  const stoneAt = p=>{ if (p < 0 || dist[p] <= 28) return false; if (!plate) return true; const o = p*4; return Math.max(Math.abs(d[o]-plate[0]), Math.abs(d[o+1]-plate[1]), Math.abs(d[o+2]-plate[2])) > 30; };
+  const onStone = (fixed, lo, hi, alongU)=>{ let n = 0, k = 0; for (let q = lo + (hi-lo)*.2; q <= hi - (hi-lo)*.2; q++){ n++; if (stoneAt(alongU ? pix(q, fixed) : pix(fixed, q))) k++; } return n ? k/n : 1; };
+  const mu = (u1-u0)*(plate ? .2 : .08), mv = (v1-v0)*(plate ? .2 : .08);
   for (let i=0; i<mu && onStone(u1, v0, v1, false) < .5; i++) u1--;
   for (let i=0; i<mu && onStone(u0, v0, v1, false) < .5; i++) u0++;
   for (let i=0; i<mv && onStone(v1, u0, u1, true) < .5; i++) v1--;
@@ -111,12 +123,22 @@ function fitShape(d, dist, A, w, h, key, L, W){
   const uc = (u0+u1)/2, vc = (v0+v1)/2, a = bw/2 - .7, b = bh/2 - .7, wide = bw >= bh;
   const ring = (k, f)=>Array.from({length:k}, (_,i)=>f(i/k*Math.PI*2));
   let U;
-  if (key==='emerald'){ const cc = .3, dd = cc*.75; U = [[-1+dd,-1],[1-dd,-1],[1,-1+cc],[1,1-cc],[1-dd,1],[-1+dd,1],[-1,1-cc],[-1,-1+cc]]; }
+  if (key==='emerald'){
+    // how big the corners are: move each corner's cut inward until it lands on the stone
+    const sh = Math.min(a, b), cut = [];
+    for (const [sx2, sy2] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+      let got = .5;
+      for (let f=.08; f<=.5; f+=.02){ const r = sh*f; let n = 0, k = 0;
+        for (let q=.25; q<=.75; q+=.05){ const u = uc + sx2*(a - r*(1-q)), v = vc + sy2*(b - r*q); n++; if (stoneAt(pix(u,v))) k++; }
+        if (k/n >= .5){ got = f; break; } }
+      cut.push(got); }
+    cut.sort((x,y)=>x-y); const f = Math.max(.12, Math.min(.45, (cut[1]+cut[2])/2)), cA = f*sh/a, cB = f*sh/b;
+    U = [[-1+cA,-1],[1-cA,-1],[1,-1+cB],[1,1-cB],[1-cA,1],[-1+cA,1],[-1,1-cB],[-1,-1+cB]];
+  }
   else if (key==='square') U = [[-1,-1],[1,-1],[1,1],[-1,1]];
   else if (key==='cushion') U = ring(48, q=>{ const x = Math.cos(q), y = Math.sin(q); return [Math.sign(x)*Math.abs(x)**.55, Math.sign(y)*Math.abs(y)**.55]; });
   else if (key==='marquise') U = ring(48, q=>[Math.cos(q), Math.sin(q)*Math.abs(Math.sin(q))**.35]);
   else U = ring(72, q=>[Math.cos(q), Math.sin(q)]);
-  if (key==='emerald' && !wide) U = U.map(([X,Y])=>[Y,X]);
   if (key==='marquise' && !wide) U = U.map(([X,Y])=>[Y,X]);
   const P = U.map(([X,Y])=>{ const u = uc + X*a, v = vc + Y*b; return [cx + u*c - v*s, cy + u*s + v*c]; });
   // it has to agree with where the stone is
