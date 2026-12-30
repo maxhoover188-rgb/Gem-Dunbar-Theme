@@ -938,7 +938,7 @@ svg.addEventListener('pointermove', e=>{
   }
   if (ringDrag){
     const R = state.rings, p = toMM(e), a = ringDrag.ang*Math.PI/180, ax = -Math.sin(a), ay = Math.cos(a);   // along the finger
-    const d = (p.x - ringDrag.p0.x)*ax + (p.y - ringDrag.p0.y)*ay, ny = Math.max(-30, Math.min(10, ringDrag.y0 + d)), dv = ny - ringDrag.y0;
+    const d = (p.x - ringDrag.p0.x)*ax + (p.y - ringDrag.p0.y)*ay, ny = Math.max(-30, Math.min(20, ringDrag.y0 + d)), dv = ny - ringDrag.y0;
     R[ringDrag.i].y = +ny.toFixed(2); ringDrag.its.forEach(([it, x, y])=>{ it.x = +(x + dv*ax).toFixed(2); it.y = +(y + dv*ay).toFixed(2); }); ringDrag.moved = true; lastTap = null;
     drawBands(); render(); return;
   }
