@@ -106,7 +106,7 @@
   <div class="wrap">
     <div class="section-head" style="margin-bottom:0">
       <h2 class="h-section">Every stone in the drop</h2>
-      <p class="muted" style="margin:0" data-phase="before">Look all you like. Buying opens {{ settings.drop_opens | date: '%b %-d' }}.</p>
+      <p class="muted" style="margin:0" data-phase="before">Look all you like. Buying opens {{ settings.drop_opens | slice: 0, 10 | append: 'T12:00:00Z' | date: '%b %-d' }}.</p>
     </div>
     {%- if drop != blank -%}
       {%- render 'filters', id: 'drop', here_title: 'In this drop', away_title: 'Not in this drop' -%}

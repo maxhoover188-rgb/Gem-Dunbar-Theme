@@ -12,7 +12,7 @@
     endfor
   endif
   assign drop_locked = false
-  assign drop_short = settings.drop_opens | date: '%b %-d'
+  assign drop_short = settings.drop_opens | slice: 0, 10 | append: 'T12:00:00Z' | date: '%b %-d'
   if in_drop and settings.drop_opens != blank
     assign now_s = 'now' | date: '%s' | plus: 0
     assign open_s = settings.drop_opens | date: '%s' | plus: 0
