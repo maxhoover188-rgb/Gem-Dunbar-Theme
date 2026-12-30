@@ -1579,7 +1579,7 @@ async function beauty(S){
     // square around the stones, with room to breathe
     const vb = svg.viewBox.baseVal, px = W/vb.width; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
     state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
-    let side = Math.min(W, H, Math.max((x1-x0)*1.8, (y1-y0)*1.8, 26)*px);
+    let side = Math.min(W, H, Math.max((x1-x0)*1.3, (y1-y0)*1.3, 16)*px);
     let sx = ((x0+x1)/2 - vb.x)*px - side/2, sy = ((y0+y1)/2 - vb.y)*px - side/2;
     sx = Math.max(0, Math.min(W-side, sx)); sy = Math.max(0, Math.min(H-side, sy));
     const out = document.createElement('canvas'); out.width = out.height = S; const ox = out.getContext('2d');
@@ -1641,8 +1641,9 @@ function bagPlan(){
 }
 function bagState(){
   const p = bagPlan(), b = $('finBag'), notes = [];
-  if (p.wait.length) notes.push(`${p.wait.map(s=>s.name).join(', ')} ${p.wait.length>1?'open':'opens'} ${dropDay()}.`);
-  if (p.sold.length) notes.push(`${p.sold.map(s=>s.name).join(', ')} ${p.sold.length>1?'have':'has'} sold.`);
+  const and = a => a.length > 1 ? a.slice(0,-1).join(', ') + ' and ' + a[a.length-1] : a[0];
+  if (p.wait.length) notes.push(`${and(p.wait.map(s=>s.name))} ${p.wait.length>1?'go':'goes'} on sale ${dropDay()}.`);
+  if (p.sold.length) notes.push(`${and(p.sold.map(s=>s.name))} ${p.sold.length>1?'have':'has'} sold.`);
   if (p.mine.length) notes.push(`Bring your own stone${p.mine.length>1?'s':''} to the jeweler.`);
   $('finBagNote').textContent = notes.join(' ');
   b.hidden = !p.ok.length; b.disabled = false; b.textContent = `Add ${p.ok.length > 1 ? p.ok.length + ' stones' : 'the stone'} to bag`;
