@@ -46,7 +46,9 @@
 .gd-studio .board{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:#2E2420;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
 @media (max-width:600px){.gd-studio .board{aspect-ratio:1/1}}
 .gd-studio .board svg{display:block;width:100%;height:100%}
-.gd-studio .board #glow{position:absolute;inset:0;pointer-events:none;will-change:transform;contain:strict}
+.gd-studio .board #svg,.gd-studio .board #glow{position:absolute;left:-50%;top:-50%;width:200%;height:200%;transform-origin:50% 50%}
+.gd-studio .board #glow{pointer-events:none;will-change:transform}
+.gd-studio .board #svg{will-change:transform}
 .gd-studio .st{cursor:grab}
 .gd-studio .st.sel .ring{stroke:#F2A097}
 .gd-studio .ring{fill:none;stroke:transparent;stroke-dasharray:1.2 .8}

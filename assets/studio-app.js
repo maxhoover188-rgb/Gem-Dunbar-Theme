@@ -292,23 +292,36 @@ function trim(s, im){
 
 /* ---------- view: millimeters ---------- */
 let vw = 80, vh = 60;
-let settleT = 0, fastRaf = 0;
-function viewFast(){ if (!fastRaf) fastRaf = requestAnimationFrame(()=>{ fastRaf = 0; viewNow(); }); clearTimeout(settleT); settleT = setTimeout(view, 160); }
-function viewNow(){
-  const r = board.getBoundingClientRect(); vw = state.zoom; vh = vw * (r.height / r.width || .75);
-  const vb = `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`; svg.setAttribute('viewBox', vb); $('glow')?.setAttribute('viewBox', vb);
+/* The board is drawn twice as wide and tall as what shows, centered on the view. While you pan or pinch, it is only
+   slid and scaled as one picture (the cheapest thing a phone can do), and drawn again properly once you stop. */
+let settleT = 0, fastRaf = 0, drawn = null;
+const visVB = ()=> [state.cx-vw/2, state.cy-vh/2, vw, vh];
+function commitView(r){
+  vw = state.zoom; vh = vw * (r.height / r.width || .75);
+  const vb = `${state.cx-vw} ${state.cy-vh} ${vw*2} ${vh*2}`;
+  for (const s of [svg, $('glow')]) if (s){ s.setAttribute('viewBox', vb); s.style.transform = ''; }
+  drawn = {cx:state.cx, cy:state.cy, z:state.zoom};
+}
+function scaleBar(r){
   const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
   $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
+}
+function viewFast(){ if (!fastRaf) fastRaf = requestAnimationFrame(()=>{ fastRaf = 0; viewNow(); }); clearTimeout(settleT); settleT = setTimeout(view, 160); }
+function viewNow(){
+  const r = board.getBoundingClientRect();
+  if (!drawn){ commitView(r); scaleBar(r); return; }
+  vw = state.zoom; vh = vw * (r.height / r.width || .75);
+  const p = r.width / state.zoom, k = drawn.z / state.zoom, tx = (drawn.cx - state.cx)*p, ty = (drawn.cy - state.cy)*p;
+  // past what was drawn around the view: draw the view again now
+  if (k*r.width < r.width/2 + Math.abs(tx) + 2 || k*r.height < r.height/2 + Math.abs(ty) + 2 || k > 3){ commitView(r); drawBack(); drawGrid(); }
+  else { const t = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${k.toFixed(4)})`; svg.style.transform = t; const g = $('glow'); if (g) g.style.transform = t; }
+  scaleBar(r);
 }
 function view(){
   clearTimeout(settleT);
   const r = board.getBoundingClientRect();
-  vw = state.zoom; vh = vw * (r.height / r.width || .75);
-  svg.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
-  $('glow')?.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
-  // scale bar: a round number of mm about a fifth of the width
-  const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
-  $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
+  commitView(r);
+  scaleBar(r);
   $('scaleTag').classList.toggle('dark', state.set!=='tray');
   $('hint').style.color = state.set==='tray' ? 'rgba(246,237,228,.8)' : 'rgba(43,31,27,.7)'; $('hint').style.alignItems = state.set==='tray' ? 'center' : 'end'; $('hint').style.paddingBottom = '56px';
   drawBack(); drawGrid();
@@ -727,7 +740,7 @@ function add(s, x=0, y=0, dropped=false){
 }
 
 /* pointer: drag stones on the board */
-function toMM(e){ const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function toMM(e){ const r = board.getBoundingClientRect(), k = vw / r.width; return {x: state.cx + (e.clientX - r.left - r.width/2)*k, y: state.cy + (e.clientY - r.top - r.height/2)*k}; }
 let drag = null;
 svg.addEventListener('pointerdown', e=>{
   const g = e.target.closest('.st');
@@ -1012,7 +1025,7 @@ $('saveImg').onclick = async ()=>{
   sel = null; pEdit = false; pSel = -1; render();
   try{
     const clone = svg.cloneNode(true), r = board.getBoundingClientRect(), W = Math.round(r.width*2), H = Math.round(r.height*2);
-    clone.setAttribute('width', W); clone.setAttribute('height', H);
+    clone.setAttribute('width', W); clone.setAttribute('height', H); clone.setAttribute('viewBox', visVB().join(' ')); clone.style.transform = '';
     const st = getComputedStyle(svg); [0,1,2,3].forEach(i=>clone.style.setProperty('--m'+i, st.getPropertyValue('--m'+i)));
     // page-only marks (selection outline, prong handles) rely on the page's CSS: drop them from the picture
     clone.querySelectorAll('.ring, .ph, [stroke-dasharray], .glint, #guides').forEach(e=>e.remove());
@@ -1708,7 +1721,7 @@ async function beauty(S){
   const keep = sel; sel = null; pEdit = false; pSel = -1; render();
   try{
     const r = board.getBoundingClientRect(), k = 3, W = Math.round(r.width*k), H = Math.round(r.height*k);
-    const clone = svg.cloneNode(true); clone.setAttribute('width', W); clone.setAttribute('height', H);
+    const clone = svg.cloneNode(true); clone.setAttribute('width', W); clone.setAttribute('height', H); clone.setAttribute('viewBox', visVB().join(' ')); clone.style.transform = '';
     clone.querySelectorAll('.ring, .ph, [stroke-dasharray], .glint, #grid, #guides').forEach(e=>e.remove());
     for (const im of clone.querySelectorAll('image')){ const h = im.getAttribute('href'); if (!h.startsWith('data:')) im.setAttribute('href', await toData(h)); }
     let xml = new XMLSerializer().serializeToString(clone);
@@ -1718,7 +1731,7 @@ async function beauty(S){
     const full = document.createElement('canvas'); full.width = W; full.height = H; const fx = full.getContext('2d');
     fx.fillStyle = SETS[state.set].bg; fx.fillRect(0,0,W,H); fx.drawImage(im,0,0,W,H);
     // square around the stones, with room to breathe
-    const vb = svg.viewBox.baseVal, px = W/vb.width; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
+    const [vbx, vby, vbw] = visVB(), vb = {x:vbx, y:vby, width:vbw}, px = W/vb.width; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
     state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
     let side = Math.min(W, H, Math.max((x1-x0)*1.3, (y1-y0)*1.3, 16)*px);
     let sx = ((x0+x1)/2 - vb.x)*px - side/2, sy = ((y0+y1)/2 - vb.y)*px - side/2;
