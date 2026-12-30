@@ -64,6 +64,56 @@ function corsImage(src, onload){
   if (onload) i.addEventListener('load', onload);
   i.src = src; return i;
 }
+// Trim a shop stone photo to the stone itself, so it draws at its true size with no box around it.
+// A see-through photo (already cut out) is cropped to what shows. A photo on a plain background has that
+// background keyed out from the edges inwards (so pale parts inside the stone stay), with soft edges,
+// then is cropped. Turned a quarter if the picture runs the other way from its listed length and width.
+// Returns a canvas, or null if the picture can't be read.
+function cutStone(im, L, W){
+  const nw = im.naturalWidth || im.width, nh = im.naturalHeight || im.height;
+  if (!nw || !nh) return null;
+  const k = Math.min(1, 900/Math.max(nw, nh)), w = Math.round(nw*k), h = Math.round(nh*k);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d', {willReadFrequently:true}); x.drawImage(im, 0, 0, w, h);
+  let id; try { id = x.getImageData(0, 0, w, h); } catch(e){ return null; }
+  const d = id.data, N = w*h, edge = [];
+  for (let i=0; i<w; i++){ edge.push(i, (h-1)*w+i); }
+  for (let j=1; j<h-1; j++){ edge.push(j*w, j*w+w-1); }
+  const clear = edge.filter(p=>d[p*4+3] < 200).length;
+  if (clear < edge.length*.5){
+    // plain background: its color is the median of the edge pixels
+    const med = c=>{ const v = edge.map(p=>d[p*4+c]).sort((a,b)=>a-b); return v[v.length>>1]; };
+    const bg = [med(0), med(1), med(2)], LO = 9, HI = 34;
+    const dist = new Float32Array(N);
+    for (let p=0; p<N; p++){ const o = p*4; dist[p] = Math.max(Math.abs(d[o]-bg[0]), Math.abs(d[o+1]-bg[1]), Math.abs(d[o+2]-bg[2])); }
+    const seen = new Uint8Array(N), st = [];
+    for (const p of edge) if (dist[p] < HI && !seen[p]){ seen[p] = 1; st.push(p); }
+    while (st.length){
+      const p = st.pop(), px = p % w, py = (p - px)/w;
+      const nb = [px>0?p-1:-1, px<w-1?p+1:-1, py>0?p-w:-1, py<h-1?p+w:-1];
+      for (const q of nb) if (q >= 0 && !seen[q] && dist[q] < HI){ seen[q] = 1; st.push(q); }
+    }
+    for (let p=0; p<N; p++){
+      if (!seen[p]) continue;
+      const o = p*4, a = Math.max(0, Math.min(1, (dist[p]-LO)/(HI-LO)));
+      if (a <= 0){ d[o+3] = 0; continue; }
+      // take the background's tint back out of the soft edge so no pale fringe is left
+      for (let c=0; c<3; c++) d[o+c] = Math.max(0, Math.min(255, Math.round((d[o+c] - bg[c]*(1-a))/a)));
+      d[o+3] = Math.round(a*255);
+    }
+    x.putImageData(id, 0, 0);
+  }
+  // crop to what shows
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let j=0; j<h; j++) for (let i=0; i<w; i++) if (d[(j*w+i)*4+3] > 24){ if (i<x0) x0=i; if (i>x1) x1=i; if (j<y0) y0=j; if (j>y1) y1=j; }
+  if (x1 < 0 || (x1-x0) < 8 || (y1-y0) < 8) return null;
+  const bw = x1-x0+1, bh = y1-y0+1, turn = Math.abs(L-W) > .06*Math.max(L,W) && (L > W) !== (bw > bh);
+  const out = document.createElement('canvas'); out.width = turn ? bh : bw; out.height = turn ? bw : bh;
+  const o = out.getContext('2d');
+  if (turn){ o.translate(bh, 0); o.rotate(Math.PI/2); }
+  o.drawImage(cv, x0, y0, bw, bh, 0, 0, bw, bh);
+  return out;
+}
 // ?stone=13 (from a product page) or #stone-13
 const stoneParam = ()=>{ const q = new URLSearchParams(location.search).get('stone'); if (q) return q.trim(); const m = /^#stone-([\w-]+)$/.exec(location.hash); return m ? m[1] : null; };
 function download(blob, name){
@@ -113,7 +163,20 @@ $('skinR').addEventListener('change', save);
 function applyMetal(){ METALS[state.metal].forEach((c,i)=>svg.style.setProperty('--m'+i, c)); }
 
 const imgs = new Map();
-function img(s){ if (!imgs.has(s.id)) imgs.set(s.id, corsImage(s.src)); return imgs.get(s.id); }
+function img(s){ if (!imgs.has(s.id)) imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ trim(s, this); })); return imgs.get(s.id); }
+// shop photos are trimmed to the stone once loaded, so it fills its true size and the setting follows its edge
+let relist = 0;
+function trim(s, im){
+  if (s.trimmed || s.tried) return; s.tried = true;
+  const cv = cutStone(im, s.L, s.W); if (!cv) return;
+  const url = cv.toDataURL('image/png'), n = new Image();
+  n.onload = ()=>{
+    s.src = url; s.trimmed = true; imgs.set(s.id, n); outlines.delete(s.id);
+    if (state.items.some(i=>i.sid===s.id)) render();
+    clearTimeout(relist); relist = setTimeout(drawList, 150);
+  };
+  n.src = url;
+}
 
 /* ---------- view: millimeters ---------- */
 let vw = 80, vh = 60;
@@ -331,7 +394,7 @@ function outline(s){
   const A = (px,py)=> px<0||py<0||px>=S||py>=S ? 0 : d[(py*S+px)*4+3];
   let sx=0, sy=0, n=0; for (let py=0; py<S; py+=2) for (let px=0; px<S; px+=2) if (A(px,py)>60){ sx+=px; sy+=py; n++; }
   if (n < 20) return ell;
-  if (n > (S/2)*(S/2)*.97){ outlines.set(s.id, ell); return ell; }
+  if (!s.trimmed && n > (S/2)*(S/2)*.97){ outlines.set(s.id, ell); return ell; }
   const ox = sx/n, oy = sy/n, R = [];
   for (let k=0; k<N; k++){
     const a = k/N*Math.PI*2, ca = Math.cos(a), sa = Math.sin(a); let last = 0;
@@ -989,7 +1052,7 @@ function cutBox(){
   } else hull = [[0,0],[w,0],[w,h],[0,h]];
   // the outline in photo pixels, thinned to a handful of dots you can move
   poly = simplify(hull.map(([qx,qy])=>[bx0 + qx/k, by0 + qy/k]), Math.max(bw,bh)*.012);
-  autoPoly = poly.map(p=>p.slice()); found = ok;
+  autoPoly = poly.map(p=>p.slice()); found = ok; eShape = null; shapeChips();
   renderCut(); drawEdit();
   $('editWrap').hidden = false;
   $('ownMsg').textContent = ok ? 'Stone cut out. Check the outline below.' : 'Couldn’t separate the stone from its background. Fit the outline to the stone below, or redraw the box.';
@@ -1066,7 +1129,7 @@ function drawEdit(){
   const P = poly.map(([px,py])=>[(px-eView.x0)*s, (py-eView.y0)*s]);
   ex.fillStyle = 'rgba(20,14,12,.55)'; ex.beginPath(); ex.rect(0,0,W,eCv.height); P.forEach((p,i)=>i?ex.lineTo(...p):ex.moveTo(...p)); ex.closePath(); ex.fill('evenodd');
   ex.strokeStyle = '#F2A097'; ex.lineWidth = 3; ex.beginPath(); P.forEach((p,i)=>i?ex.lineTo(...p):ex.moveTo(...p)); ex.closePath(); ex.stroke();
-  const r = W/60;
+  const r = Math.max(W/60, 12*W/(eCv.getBoundingClientRect().width || W));
   P.forEach((p,i)=>{ const q = P[(i+1)%P.length], mx2 = (p[0]+q[0])/2, my2 = (p[1]+q[1])/2;
     ex.beginPath(); ex.arc(mx2,my2,r*.65,0,Math.PI*2); ex.fillStyle='rgba(255,255,255,.85)'; ex.fill();
     ex.strokeStyle='#A03E0D'; ex.lineWidth=2.5; ex.beginPath(); ex.moveTo(mx2-r*.35,my2); ex.lineTo(mx2+r*.35,my2); ex.moveTo(mx2,my2-r*.35); ex.lineTo(mx2,my2+r*.35); ex.stroke(); });
@@ -1075,7 +1138,7 @@ function drawEdit(){
 }
 const ePt = e=>{ const r = eCv.getBoundingClientRect(), cx = (e.clientX-r.left)/r.width*eCv.width, cy = (e.clientY-r.top)/r.height*eCv.height; return [eView.x0 + cx/eView.s, eView.y0 + cy/eView.s, cx, cy]; };
 eCv.addEventListener('pointerdown', e=>{
-  if (!poly) return; const [px,py,cx,cy] = ePt(e), r = eCv.width/60 * Math.max(1.4, eCv.width/eCv.getBoundingClientRect().width*.9);
+  if (!poly) return; const [px,py,cx,cy] = ePt(e), r = Math.max(eCv.width/60*1.4, 24*eCv.width/(eCv.getBoundingClientRect().width || eCv.width));
   const P = poly.map(([a,b])=>[(a-eView.x0)*eView.s, (b-eView.y0)*eView.s]);
   let i = P.findIndex(p=>Math.hypot(p[0]-cx, p[1]-cy) < r);
   if (i < 0){ // a + between two dots adds a dot there
@@ -1087,7 +1150,61 @@ eCv.addEventListener('pointerdown', e=>{
 eCv.addEventListener('pointermove', e=>{ if (eDrag<0) return; const [px,py] = ePt(e); poly[eDrag] = [Math.max(0,Math.min(photo.naturalWidth,px)), Math.max(0,Math.min(photo.naturalHeight,py))]; drawEdit(); });
 eCv.addEventListener('pointerup', ()=>{ if (eDrag<0) return; eDrag = -1; renderCut(); calcOwn(); drawMeasure(); drawEdit(); });
 $('eDel').onclick = ()=>{ if (eSel<0 || poly.length<=3) return; poly.splice(eSel,1); eSel = -1; renderCut(); calcOwn(); drawMeasure(); drawEdit(); };
-$('eReset').onclick = ()=>{ if (!autoPoly) return; poly = autoPoly.map(p=>p.slice()); eSel = -1; eView = null; renderCut(); calcOwn(); drawMeasure(); drawEdit(); };
+$('eReset').onclick = ()=>{ if (!autoPoly) return; poly = autoPoly.map(p=>p.slice()); eSel = -1; eShape = null; shapeChips(); eView = null; renderCut(); calcOwn(); drawMeasure(); drawEdit(); };
+
+/* ---------- one-tap fix: snap the outline to the stone's shape ---------- */
+// each shape as points around a box from -1 to 1, long side left to right; a point, if it has one, at the right
+const SHAPES = [['round','Round'],['oval','Oval'],['cushion','Cushion'],['emerald','Emerald'],['square','Square'],['pear','Pear'],['marquise','Marquise'],['heart','Heart'],['trillion','Trillion']];
+function unitShape(k){
+  const ring = (n, f)=>Array.from({length:n},(_,i)=>f(i/n*Math.PI*2));
+  const fit = P=>{ const xs=P.map(p=>p[0]), ys=P.map(p=>p[1]), x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+    return P.map(([x,y])=>[(x-x0)/(x1-x0)*2-1, (y-y0)/(y1-y0)*2-1]); };
+  if (k==='emerald'){ const c=.36, d=c*.62; return [[-1+d,-1],[1-d,-1],[1,-1+c],[1,1-c],[1-d,1],[-1+d,1],[-1,1-c],[-1,-1+c]]; }
+  if (k==='square') return [[-1,-1],[1,-1],[1,1],[-1,1]];
+  if (k==='trillion') return fit(ring(18, t=>{ const s=Math.round(t/(Math.PI*2/3)), a=s*Math.PI*2/3, b=t-a; const r=Math.cos(Math.PI/3)/Math.cos(b)*(1+.12*Math.cos(b*3)); return [Math.cos(t)*r, Math.sin(t)*r]; }));
+  if (k==='cushion') return ring(24, t=>{ const c=Math.cos(t), s=Math.sin(t); return [Math.sign(c)*Math.abs(c)**.55, Math.sign(s)*Math.abs(s)**.55]; });
+  if (k==='pear') return fit(ring(24, t=>[Math.cos(t), Math.sin(t)*Math.sin(t/2)]));
+  if (k==='marquise') return ring(24, t=>[Math.cos(t), Math.sin(t)*Math.abs(Math.sin(t))**.35]);
+  if (k==='heart') return fit(ring(24, t=>[-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)), 16*Math.sin(t)**3]));
+  return ring(24, t=>[Math.cos(t), Math.sin(t)]);   // round and oval
+}
+// place a shape over the stone: same center, angle and size as the cut-out's tightest box
+function shapeOn(k, ref){
+  const B = minBox(ref), c = Math.cos(B.t), s = Math.sin(B.t);
+  let a = (B.x1-B.x0)/2, b = (B.y1-B.y0)/2; const uc = (B.x0+B.x1)/2, vc = (B.y0+B.y1)/2;
+  if (k==='round' || k==='square'){ a = b = (a+b)/2; }
+  // shapes with a point: put it at the narrower end of the stone
+  let flip = 1;
+  if (['pear','heart','trillion'].includes(k)){
+    const span = (lo, hi)=>{ let m0=1e9, m1=-1e9; ref.forEach(([px,py])=>{ const u=(px-B.cx)*c+(py-B.cy)*s, v=-(px-B.cx)*s+(py-B.cy)*c; if (u>=lo && u<=hi){ m0=Math.min(m0,v); m1=Math.max(m1,v); } }); return m1-m0; };
+    const L = B.x1-B.x0; if (span(B.x1-L*.2, B.x1) > span(B.x0, B.x0+L*.2)) flip = -1;
+  }
+  return unitShape(k).map(([X,Y])=>{ const u = uc + X*flip*a, v = vc + Y*b; return [B.cx + u*c - v*s, B.cy + u*s + v*c]; });
+}
+// how closely a shape matches the cut-out (overlap over union, drawn small)
+function overlap(A, B){
+  const xs = A.concat(B).map(p=>p[0]), ys = A.concat(B).map(p=>p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const k = 120/Math.max(Math.max(...xs)-x0, Math.max(...ys)-y0, 1), cv = document.createElement('canvas'); cv.width = cv.height = 124;
+  const g = cv.getContext('2d', {willReadFrequently:true}), path = (P, col)=>{ g.fillStyle = col; g.beginPath(); P.forEach(([x,y],i)=> i ? g.lineTo((x-x0)*k+2,(y-y0)*k+2) : g.moveTo((x-x0)*k+2,(y-y0)*k+2)); g.closePath(); g.fill(); };
+  g.globalCompositeOperation = 'lighter'; path(A, '#ff0000'); path(B, '#00ff00');
+  const d = g.getImageData(0,0,124,124).data; let both = 0, any = 0;
+  for (let i=0;i<d.length;i+=4){ const r = d[i] > 128, gr = d[i+1] > 128; if (r||gr) any++; if (r&&gr) both++; }
+  return any ? both/any : 0;
+}
+let eShape = null;
+function shapeChips(){
+  const box = $('eShapes'); if (!box || !autoPoly) return;
+  const best = found ? SHAPES.map(([k])=>[k, overlap(shapeOn(k, autoPoly), autoPoly)]).sort((p,q)=>q[1]-p[1])[0][0] : null;
+  box.innerHTML = SHAPES.map(([k,name])=>{
+    const P = unitShape(k).map(([x,y])=>`${(x*14+16).toFixed(1)},${(y*(k==='round'||k==='square'?14:10)+16).toFixed(1)}`).join(' ');
+    return `<button type="button" data-shape="${k}" aria-pressed="${eShape===k}"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><polygon points="${P}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>${name}${k===best?'<em>Best fit</em>':''}</button>`;
+  }).join('');
+}
+$('eShapes').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-shape]'); if (!b || !autoPoly) return;
+  eShape = b.dataset.shape; poly = shapeOn(eShape, autoPoly); eSel = -1; eView = null;
+  renderCut(); calcOwn(); drawMeasure(); drawEdit(); shapeChips();
+});
 
 function showOwn(){
   const pc = $('ownCv'), k = Math.min(pc.width/own.cv.width, pc.height/own.cv.height), x = pc.getContext('2d');

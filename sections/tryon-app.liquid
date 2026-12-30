@@ -34,6 +34,10 @@
 .gd-tryon .measure canvas{display:block;width:100%;height:auto}
 .gd-tryon #eCv{width:auto;max-width:100%;max-height:min(55vh,440px);margin:0 auto;touch-action:none}
 .gd-tryon #editWrap .measure{display:grid;place-items:center}
+.gd-tryon .shapes{display:flex;gap:6px;flex-wrap:wrap}
+.gd-tryon .shapes button{display:grid;justify-items:center;align-content:start;gap:2px;min-width:62px;min-height:62px;padding:6px 4px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink,#2B1F1B);font:inherit;font-size:12px;cursor:pointer}
+.gd-tryon .shapes button[aria-pressed="true"]{border-color:#A03E0D;box-shadow:inset 0 0 0 1px #A03E0D;color:#A03E0D}
+.gd-tryon .shapes em{font-style:normal;font-size:10px;font-weight:700;color:#A03E0D;text-transform:uppercase;letter-spacing:.04em}
 .gd-tryon .screenRule{position:relative;min-height:120px;padding:16px 0;border-radius:14px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;overflow:visible}
 .gd-tryon .calRow2{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .gd-tryon .calRow2 .btn{min-width:52px;font-size:20px}
@@ -199,9 +203,10 @@
     </div>
     <div id="editWrap" hidden style="display:grid;gap:8px">
       <p style="margin:0;font-size:15px;font-weight:600">Check the outline</p>
-      <p class="note" style="margin:0">Drag the dots onto the stone’s edge. Tap a <b>+</b> to add a dot where the edge needs one. Everything outside the line is left out.</p>
+      <p class="note" style="margin:0">Is the pink line right on the edge of your stone? If not, <b>tap your stone’s shape</b> and the line snaps to it. To fine-tune, drag a dot, or tap a <b>+</b> to add one. Anything outside the line is left out.</p>
+      <div class="shapes" id="eShapes" role="group" aria-label="Snap the outline to your stone's shape"></div>
       <div class="measure"><canvas id="eCv" aria-label="The stone’s outline, with dots you can move"></canvas></div>
-      <div class="calRow2"><button type="button" class="btn" id="eDel" disabled>Remove dot</button><button type="button" class="btn" id="eReset">Reset outline</button></div>
+      <div class="calRow2"><button type="button" class="btn" id="eDel" disabled>Remove dot</button><button type="button" class="btn" id="eReset">Start over</button></div>
     </div>
     <label style="font-size:14px;color:var(--sub);display:grid;gap:4px">Name<input id="ownName" type="text" value="My stone" style="min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:16px"></label>
     <div>
