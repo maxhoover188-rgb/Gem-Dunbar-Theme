@@ -67,9 +67,9 @@ function fitShape(d, dist, A, w, h, key, L, W){
       let got = .5;
       for (let f=.08; f<=.5; f+=.02){ const r = sh*f; let n = 0, k = 0;
         for (let q=.25; q<=.75; q+=.05){ const u = uc + sx2*(a - r*(1-q)), v = vc + sy2*(b - r*q); n++; if (stoneAt(pix(u,v))) k++; }
-        if (k/n >= .75){ got = f; break; } }
+        if (k/n >= .85){ got = f; break; } }
       cut.push(got); }
-    cut.sort((x,y)=>x-y); const f = Math.max(.12, Math.min(.45, cut[3])), cA = f*sh/a, cB = f*sh/b;
+    cut.sort((x,y)=>x-y); const f = Math.max(.16, Math.min(.5, cut[3] + .05)), cA = f*sh/a, cB = f*sh/b;
     U = [[-1+cA,-1],[1-cA,-1],[1,-1+cB],[1,1-cB],[1-cA,1],[-1+cA,1],[-1,1-cB],[-1,-1+cB]];
   }
   else if (key==='square') U = [[-1,-1],[1,-1],[1,1],[-1,1]];
