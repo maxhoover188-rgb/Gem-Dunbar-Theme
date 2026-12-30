@@ -566,24 +566,33 @@ function edgeInfo(P){
     return {n, t, turn};
   });
 }
-// where prongs go: on the corners and points first (pear tips, trillion corners, step-cut corners), then spaced evenly around the rest
+// where prongs go, always mirror-even: measured in the stone's own box, so long and short stones stay symmetric.
+// Real points (pear and marquise tips, trillion corners, a heart's point) get a prong; the rest are spaced evenly from there.
 function prongSpots(P, E, want){
-  const N = P.length, L = [0];
-  for (let i=1; i<=N; i++) L.push(L[i-1] + Math.hypot(...sub(P[i%N], P[i-1])));
-  const per = L[N];
-  let corners = E.map((e,i)=>({i, turn:e.turn})).filter(c=> c.turn > 26 && E[(c.i+1)%N].turn <= c.turn && E[(c.i+N-1)%N].turn < c.turn)
-    .sort((a,b)=>b.turn-a.turn);
-  const n = want==='auto' ? (corners.filter(c=>c.turn>40).length===3 ? 3 : 4) : +want;
-  const pick = [];
-  for (const c of corners){ if (pick.length >= n) break; if (pick.every(j=>{ const dl = Math.abs(L[j]-L[c.i]); return Math.min(dl, per-dl) > per/(n*2.2); })) pick.push(c.i); }
-  let pos = pick.map(i=>L[i]);
-  if (!pos.length){ for (let j=0; j<n; j++) pos.push((per/(2*n) + j*per/n) % per); }   // round and oval: even and symmetric
-  while (pos.length < n){                                                                  // fill the widest gap
-    pos.sort((a,b)=>a-b); let gi = 0, gw = -1;
-    pos.forEach((p,j)=>{ const q = j+1<pos.length ? pos[j+1] : pos[0]+per, g = q-p; if (g > gw){ gw = g; gi = j; } });
-    pos.push((pos[gi] + gw/2) % per);
+  const N = P.length, TAU = Math.PI*2;
+  let x0=1e9, x1=-1e9, y0=1e9, y1=-1e9; P.forEach(([x,y])=>{ x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); });
+  const cx = (x0+x1)/2, cy = (y0+y1)/2, hw = (x1-x0)/2 || 1, hh = (y1-y0)/2 || 1;
+  const ang = P.map(([x,y])=>Math.atan2((y-cy)/hh, (x-cx)/hw));
+  const gap = (a,b)=>{ const d = Math.abs(a-b) % TAU; return Math.min(d, TAU-d); };
+  const at = th=>{ let bi = 0, bd = 9; ang.forEach((a,i)=>{ const d = gap(a, th); if (d < bd){ bd = d; bi = i; } }); return bi; };
+  // sharp outward points only, out at the edge of the stone (a heart's dip turns inward and a ragged bit of outline sits inside: neither counts)
+  const edge = i=> Math.max(Math.abs((P[i][0]-cx)/hw), Math.abs((P[i][1]-cy)/hh)) > .88;
+  const k = 4, convex = i=>{ const a = P[(i-k+N)%N], b = P[(i+k)%N], m = [(a[0]+b[0])/2, (a[1]+b[1])/2]; return E[i].n[0]*(P[i][0]-m[0]) + E[i].n[1]*(P[i][1]-m[1]) > 0; };
+  const tips = [];
+  E.map((e,i)=>({i, turn:e.turn})).filter(c=> c.turn > 60 && E[(c.i+1)%N].turn <= c.turn && E[(c.i+N-1)%N].turn < c.turn && convex(c.i) && edge(c.i))
+    .sort((a,b)=>b.turn-a.turn).forEach(c=>{ if (tips.every(t=>gap(ang[t], ang[c.i]) > .5)) tips.push(c.i); });
+  const T = tips.length <= 3 ? tips : [];            // four or more sharp corners: a squared stone, spaced like any other
+  const n = want==='auto' ? ({3:3, 2:6, 1:5})[T.length] || 4 : +want;
+  if (T.length === 3 && n === 3) return T.slice();
+  // evenly spaced around the stone, starting from a point if there is one; otherwise on the diagonals (corners of a
+  // step cut, the classic four on a round), or for an odd count, starting straight up so it mirrors left to right
+  const base = T.length ? ang[T[0]] : n % 2 ? -Math.PI/2 : Math.PI/n;
+  const out = [];
+  for (let j=0; j<n; j++){
+    const th = base + j*TAU/n, near = T.find(t=>gap(ang[t], th) < .35);
+    out.push(near !== undefined ? near : at(th));
   }
-  return pos.map(p=>{ let i = L.findIndex(l=>l>=p); if (i<0) i=0; return i % N; });
+  return [...new Set(out)];
 }
 // sizes in mm: scaled to the stone so a 4 mm stone doesn't get chunky prongs
 const PRONG = {fine:.75, std:1, heavy:1.3}, RIM = {thin:.65, std:1, bold:1.45};
@@ -620,7 +629,7 @@ function prongSVG(s, c, P, E, it){
   let extra = '';
   if (editing){
     // an easy-to-grab spot on each prong, kept small enough on little stones that the middle still moves the stone
-    const hr = Math.min(Math.max(d*.9, vw/55), .3*Math.min(s.L, s.W));
+    const hr = Math.min(Math.max(d*.75, vw/65), .22*Math.min(s.L, s.W));
     extra = spots.map((i,j)=>`<circle class="ph" data-pi="${j}" cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${hr.toFixed(3)}"/>` + (j===pSel ? `<circle cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${(d*.9).toFixed(3)}" fill="none" stroke="#F2A097" stroke-width="${(vw/350).toFixed(3)}" pointer-events="none"/>` : '')).join('');
   }
   return spots.map(i=>{
@@ -666,7 +675,8 @@ function syncDet(){
   const P = it && c.hold==='prong' ? outline(byId(it.sid)) : null, cnt = it && it.pr ? it.pr.length : (P ? spotsOf(it, c, P, edgeInfo(P)).length : c.n);
   $('pCountT').textContent = it && it.pr ? `${cnt} prongs · custom` : c.n==='auto' && !it ? 'Auto' : `${cnt} prongs`;
   $('pMinus').disabled = cnt !== 'auto' && cnt <= 2; $('pPlus').disabled = cnt !== 'auto' && cnt >= 12;
-  $('pAuto').setAttribute('aria-pressed', !(it && it.pr) && c.n==='auto');
+  const auto = !(it && it.pr) && c.n==='auto';
+  $('pAuto').setAttribute('aria-pressed', auto); $('pAuto').textContent = auto ? 'Auto · on' : 'Auto · off';
   $('pEditRow').hidden = c.hold!=='prong';
   $('pDel').hidden = !it || pSel < 0;
   $('pHint').textContent = !it ? 'Tap a stone on the board to move its prongs.' : pSel >= 0 ? 'Drag it along the edge, or remove it.' : 'Drag any prong along the edge to move it. Tap one to remove it.';
@@ -958,7 +968,17 @@ function stepProngs(dir){
 }
 $('pMinus').onclick = ()=> stepProngs(-1);
 $('pPlus').onclick = ()=> stepProngs(1);
-$('pAuto').onclick = ()=>{ const it = state.items.find(i=>i.k===sel); pushUndo(); if (it){ delete it.pr; if (it.st) it.st.n = 'auto'; else state.st.n = 'auto'; } else state.st.n = 'auto'; pSel = -1; render(); };
+// Auto is an on/off switch: off keeps the prongs where they are and lets you set them yourself; on puts them back
+$('pAuto').onclick = ()=>{
+  const it = state.items.find(i=>i.k===sel); pushUndo(); pSel = -1;
+  const isAuto = $('pAuto').getAttribute('aria-pressed') === 'true';
+  if (isAuto){
+    if (it) it.pr = curSpots(it);
+    else { const n = state.items.length ? curSpots(state.items[0]).length : 4; state.st.n = n; }
+  } else if (it){ delete it.pr; if (it.st) it.st.n = 'auto'; else state.st.n = 'auto'; }
+  else state.st.n = 'auto';
+  render();
+};
 $('pDel').onclick = ()=> stepProngs(-1);
 // nearest point on a stone's edge to where you tapped
 function localPt(it, e){ const p = toMM(e), a = -it.r*Math.PI/180, dx = p.x-it.x, dy = p.y-it.y; return [dx*Math.cos(a) - dy*Math.sin(a), dx*Math.sin(a) + dy*Math.cos(a)]; }
