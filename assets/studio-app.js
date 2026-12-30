@@ -634,7 +634,7 @@ svg.addEventListener('pointermove', e=>{
   }
   if (pDrag){ pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
   if (!drag) return; const p = toMM(e);
-  const al = align(drag.it, snap(p.x+drag.dx), snap(p.y+drag.dy));
+  const al = align(drag.it, p.x+drag.dx, p.y+drag.dy);
   drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false;
   const g = gSt.querySelector(`[data-k="${drag.it.k}"]`); if (g) g.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
   settle(drag.it, al.hit);
@@ -1480,12 +1480,13 @@ const gGuide = el('g', {id:'guides'}, svg);
 function align(it, x, y){
   gGuide.innerHTML = '';
   if (!state.snap) return {x, y, hit:''};
-  const th = 3.5 * vw / (board.getBoundingClientRect().width || 1);
+  const rx = x, ry = y; x = snap(x); y = snap(y);
+  const th = 4 * vw / (board.getBoundingClientRect().width || 1);
   const others = state.items.filter(o=>o.k!==it.k), xs = others.map(o=>o.x), ys = others.map(o=>o.y);
   if (state.set !== 'tray'){ xs.push(0); }
   let bx = null, by = null;
-  for (const v of xs) if (Math.abs(v-x) < th && (bx===null || Math.abs(v-x) < Math.abs(bx-x))) bx = v;
-  for (const v of ys) if (Math.abs(v-y) < th && (by===null || Math.abs(v-y) < Math.abs(by-y))) by = v;
+  for (const v of xs) if (Math.abs(v-rx) < th && (bx===null || Math.abs(v-rx) < Math.abs(bx-rx))) bx = v;
+  for (const v of ys) if (Math.abs(v-ry) < th && (by===null || Math.abs(v-ry) < Math.abs(by-ry))) by = v;
   const sw = vw/500, top = state.cy - vh, bot = state.cy + vh, lft = state.cx - vw, rgt = state.cx + vw;
   if (bx !== null){ x = bx; el('line', {x1:bx, y1:top, x2:bx, y2:bot, 'stroke-width':sw}, gGuide); }
   if (by !== null){ y = by; el('line', {x1:lft, y1:by, x2:rgt, y2:by, 'stroke-width':sw}, gGuide); }
