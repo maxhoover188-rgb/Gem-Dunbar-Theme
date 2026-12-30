@@ -1581,15 +1581,15 @@ $('ownAdd').onclick = ()=>{
 
 /* ---------- light: a soft glint passes over the stones now and then; tilting a phone or moving the pointer moves the sheen ---------- */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// one slow pass of light every 20 seconds (and once when a stone is first placed); nothing redraws in between
+// one quick pass of light every 30 seconds (and once when a stone is first placed); nothing redraws in between
 function sweep(){
   const g = $('glint'); if (!g || calm || document.hidden || !state.items.length) return;
-  const t0 = performance.now(), D = 1400;
+  const t0 = performance.now(), D = 900;
   const step = t=>{ const k = Math.min(1, (t-t0)/D), e = k<.5 ? 2*k*k : 1-Math.pow(-2*k+2, 2)/2, a = -1 + 2*e;
     g.setAttribute('x1', a.toFixed(3)); g.setAttribute('x2', (a+1).toFixed(3)); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
-setInterval(sweep, 20000);
+setInterval(sweep, 30000);
 var swept = false;
 let sheenRaf = 0;
 function moveSheen(fx, fy){
