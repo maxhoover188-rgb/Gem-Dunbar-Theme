@@ -210,7 +210,7 @@
         <tr><th scope="row">Clarity</th><td>{{ m.clarity | default: none }}</td></tr>
         <tr><th scope="row">Treatment</th><td>{{ m.treatment | default: none }}</td></tr>
         <tr><th scope="row">Origin</th><td>{{ m.origin | default: none }}</td></tr>
-        <tr><th scope="row">Lab report</th><td>{{ m.lab_report | default: 'None yet. You can add a GIA report above.' }}</td></tr>
+        <tr><th scope="row">Lab report</th><td>{%- if m.lab_report != blank -%}{{ m.lab_report }}{%- elsif product.available and report_variant -%}None yet. You can add a GIA report above.{%- else -%}None{%- endif -%}</td></tr>
         <tr><th scope="row">Hardness</th><td>{% if hardness != blank %}{{ hardness }} on the Mohs scale{% else %}{{ none }}{% endif %}</td></tr>
         <tr><th scope="row">Care</th><td>{{ care }}</td></tr>
       </table>

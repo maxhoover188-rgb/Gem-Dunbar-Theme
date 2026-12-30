@@ -918,7 +918,7 @@ $('tryBtn').onclick = ()=>{
   const saved = getSaved().map(l=>({name:l.name, d:designFrom(l.state)})).filter(l=>l.d.items.length);
   if (!state.items.length && !saved.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
   const bundle = {cur: state.items.length ? designFrom(state) : null, saved};
-  window.open(TRY_BASE + 'j' + b64u(new TextEncoder().encode(JSON.stringify(bundle))), '_blank', 'noopener');
+  location.href = TRY_BASE + 'j' + b64u(new TextEncoder().encode(JSON.stringify(bundle)));
   const own = state.items.some(i=>{ const s = byId(i.sid); return s && s.own; });
   $('sumDetail').textContent = own ? 'Opening try-on. Your own stones stay here, so they won’t show there yet.'
     : `Opening try-on${saved.length ? ` with your ${saved.length} saved layout${saved.length>1?'s':''}` : ''}`;
