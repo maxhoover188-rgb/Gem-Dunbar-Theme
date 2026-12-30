@@ -571,10 +571,17 @@ function findStone(card){
   }
   const best = opts.sort((x,y)=>(y.sat - x.sat) || (y.o.n - x.o.n))[0];
   if (!best) return {box:null, coin:null};
-  const z = best.o, pad = Math.max(2,(z.X1-z.X0)*.08);
   // a round, plain object that isn't the stone (or its jar) is probably the quarter
+  const z = best.o;
   const coin = cand.filter(o=>o!==best.o && o!==best.holder).find(o=>{ const bw=o.X1-o.X0, bh=o.Y1-o.Y0; return Math.max(bw,bh)/Math.min(bw,bh) < 1.15 && o.fill > .65 && o.fill < .9 && o.sat < .35; }) || null;
-  return {box:[Math.max(0,z.X0-pad), Math.max(0,z.Y0-pad), Math.min(W,z.X1+pad), Math.min(H,z.Y1+pad)], coin};
+  // a pale stone can come apart into pieces: take in every piece touching or near the stone's box
+  let X0 = z.X0, Y0 = z.Y0, X1 = z.X1, Y1 = z.Y1; const gap = Math.min(W,H)*.03;
+  for (let grew = true; grew;){ grew = false;
+    for (const o of cand){ if (o===z || o===coin || o===best.holder) continue;
+      if (o.X0 > X1+gap || o.X1 < X0-gap || o.Y0 > Y1+gap || o.Y1 < Y0-gap) continue;
+      if (o.X0<X0||o.Y0<Y0||o.X1>X1||o.Y1>Y1){ X0=Math.min(X0,o.X0); Y0=Math.min(Y0,o.Y0); X1=Math.max(X1,o.X1); Y1=Math.max(Y1,o.Y1); grew = true; } } }
+  const pad = Math.max(2,(X1-X0)*.08);
+  return {box:[Math.max(0,X0-pad), Math.max(0,Y0-pad), Math.min(W,X1+pad), Math.min(H,Y1+pad)], coin};
 }
 let cardObj = null, refFound = false;
 $('ownFile').addEventListener('change', async e=>{
