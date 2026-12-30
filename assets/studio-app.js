@@ -1,0 +1,1325 @@
+/* The Studio: lay stones out at true size. Ported from the standalone app into the theme; loaded by sections/studio-app.liquid. */
+(function(){
+/* ---------- stones from the store: the section writes them as JSON from the drop and Tray collections ---------- */
+// specific gravity by stone name, for estimating a size from carats when a listing has no size
+const SG_BY_NAME = [[/opal/,2.1],[/moonstone|sunstone|labradorite|feldspar/,2.6],[/quartz|amethyst|citrine|ametrine|agate|chalcedony/,2.65],
+  [/beryl|emerald|aquamarine|morganite|heliodor/,2.72],[/tourmaline|rubellite|indicolite|para[ií]ba/,3.06],[/kunzite|spodumene/,3.18],
+  [/peridot/,3.34],[/tanzanite|zoisite/,3.35],[/diamond/,3.52],[/topaz/,3.53],[/spinel|tsavorite/,3.6],[/chrysoberyl|alexandrite/,3.72],
+  [/garnet|rhodolite|almandine|hessonite|demantoid|spessartite|grossular/,3.9],[/sapphire|ruby|corundum/,4.0],[/zircon/,4.6]];
+// length-to-width ratio and cut-depth factor by shape (the same table the "estimate from carats" tab uses)
+const SHAPE_EST = { round:[1,.00103], oval:[1.35,.00105], cushion:[1.15,.0013], emerald:[1.4,.0013], pear:[1.5,.00095], marquise:[2,.0009], heart:[1,.00095], trillion:[1,.0009], cab:[1.3,.0012] };
+function shapeKey(t){
+  t = String(t || '').toLowerCase();
+  if (/heart/.test(t)) return 'heart'; if (/marquise|navette/.test(t)) return 'marquise'; if (/pear|tear/.test(t)) return 'pear';
+  if (/trill|trian/.test(t)) return 'trillion'; if (/cab|dome/.test(t)) return 'cab'; if (/cushion/.test(t)) return 'cushion';
+  if (/emerald|rect|step|baguette|asscher|princess|square|octagon|radiant/.test(t)) return 'emerald';
+  if (/round|brilliant/.test(t)) return 'round';
+  return 'oval';
+}
+// "8 × 6", "8x6", "8 by 6 mm", or one number for a round stone: width × height in mm
+function parseMM(s){
+  const nums = (String(s == null ? '' : s).match(/\d+(?:[.,]\d+)?/g) || []).map(v=>parseFloat(v.replace(',', '.'))).filter(v=>v > 0);
+  if (!nums.length) return null;
+  return nums.length === 1 ? [nums[0], nums[0]] : [nums[0], nums[1]];
+}
+function fromCarat(ct, shape, name){
+  const lc = String(name || '').toLowerCase(), sg = (SG_BY_NAME.find(([re])=>re.test(lc)) || [0, 3.0])[1], [ratio, F] = SHAPE_EST[shape] || SHAPE_EST.oval;
+  const W = Math.cbrt(ct/(ratio*F*sg));
+  return [+(W*ratio).toFixed(1), +W.toFixed(1)];
+}
+const absUrl = u=> !u ? '' : u.startsWith('//') ? location.protocol + u : u;
+const NO_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><radialGradient id="g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FBE3D6"/><stop offset="1" stop-color="#C79A8A"/></radialGradient></defs><ellipse cx="50" cy="50" rx="49" ry="49" fill="url(#g)"/></svg>');
+// prices in the store's own money format
+function money(cents){
+  const fmt = String((window.GemDunbar && window.GemDunbar.moneyFormat) || '${{amount}}').replace(/<[^>]*>/g, '')
+    .replace(/&#(\d+);/g, (m, c)=>String.fromCharCode(+c)).replace(/&amp;/g, '&');
+  const n = (+cents || 0)/100, grp = (v, d, ts, ds)=>{ const [i, f] = v.toFixed(d).split('.'); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ts) + (f ? ds + f : ''); };
+  return fmt.replace(/\{\{\s*(\w+)\s*\}\}/, (m, k)=> k==='amount_no_decimals' ? grp(n,0,',','.') : k==='amount_with_comma_separator' ? grp(n,2,'.',',')
+    : k==='amount_no_decimals_with_comma_separator' ? grp(n,0,'.',',') : k==='amount_with_apostrophe_separator' ? grp(n,2,"'",'.') : grp(n,2,',','.'));
+}
+function shopStones(id){
+  let raw = []; try{ raw = JSON.parse(document.getElementById(id).textContent) || []; }catch(e){}
+  const seen = new Set(), out = [];
+  raw.forEach(p=>{
+    if (!p) return;
+    const num = p.number == null || p.number === '' ? '' : String(p.number).trim();
+    const n = /^\d+$/.test(num) ? +num : (num || 'p' + p.pid);
+    if (seen.has(String(n))) return; seen.add(String(n));
+    const count = Math.max(1, parseInt(p.stone_count, 10) || 1);
+    const ct = parseFloat(String(p.carat == null ? '' : p.carat).replace(',', '.'));
+    const shape = shapeKey(p.shape), title = String(p.title || 'Stone');
+    let mm = parseMM(p.size_mm), est = false;
+    if (!mm){ est = true; mm = ct > 0 ? fromCarat(ct/count, shape, `${p.kind || ''} ${title}`) : [8, 6]; }
+    out.push({ n, name:title, ct: ct > 0 ? ct.toFixed(2) : '', cents: +p.cents || 0, price: (+p.cents || 0)/100, priceText: p.price || '',
+      L:+mm[0], W:+mm[1], est, pair: count > 1, count, from: p.from === 'tray' ? 'tray' : 'drop', img: absUrl(p.image) || NO_IMG,
+      url: p.url || '', available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1 });
+  });
+  return out;
+}
+// images from the store's CDN, loaded so their pixels can be read (needed for outlines, pictures and saved photos);
+// if the CDN refuses that, load them plainly so they still show
+function corsImage(src, onload){
+  const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async';
+  i.addEventListener('error', function retry(){ i.removeEventListener('error', retry); if (i.crossOrigin){ i.removeAttribute('crossorigin'); i.src = src; } });
+  if (onload) i.addEventListener('load', onload);
+  i.src = src; return i;
+}
+// ?stone=13 (from a product page) or #stone-13
+const stoneParam = ()=>{ const q = new URLSearchParams(location.search).get('stone'); if (q) return q.trim(); const m = /^#stone-([\w-]+)$/.exec(location.hash); return m ? m[1] : null; };
+function download(blob, name){
+  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u), 4000);
+}
+const root = document.querySelector('.gd-studio');
+if (!root || !document.getElementById('svg')) return;
+const $ = id => document.getElementById(id);
+const svg = $('svg'), gBack = $('back'), gGrid = $('grid'), gSt = $('stones'), board = $('board');
+const NS = 'http://www.w3.org/2000/svg';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CFG = (()=>{ try{ return JSON.parse($('gd-studio-config').textContent) || {}; }catch(e){ return {}; } })();
+
+const STONES = shopStones('gd-studio-data');
+STONES.forEach(s => { s.id = String(s.n); s.src = s.img; s.label = typeof s.n === 'number' ? `#${s.n} ${s.name}` : s.name; });
+const byId = id => STONES.find(s => s.id === String(id));
+const fmtPrice = v => money(Math.round(v*100));
+
+/* ---------- state ---------- */
+let state = { set:'tray', metal:'yellow', hold:'prong', st:{n:'auto', wt:'std', tip:'round', rim:'std', half:false}, zoom:80, snap:true, grid:true, items:[], ringSize:6.5, finger:'ring', band:2, chain:'cable', chainW:1.5, neckLen:18, wrist:6.25, brace:7, bChain:'cable', bW:2, cx:0, cy:0, skin:7 };
+let sel = null, undo = [], uid = 1;
+const pushUndo = () => { undo.push(JSON.stringify(state.items)); if (undo.length > 40) undo.shift(); $('tUndo').disabled = false; };
+
+/* ---------- metals ---------- */
+const METALS = { yellow:['#A3812F','#FBE6A0','#DDB85C','#FFF9E2'], white:['#6E7378','#F2F4F6','#A9AFB5','#FFFFFF'], rose:['#7E4636','#F5C9B4','#B9775F','#FFF0E8'], silver:['#5C5F63','#E3E4E6','#979A9E','#F7F7F7'] };
+/* ---------- skin tones, very deep to very fair ---------- */
+const SKIN = [
+  ['Very deep','#3A2419','#24150E'], ['Deep','#5A3422','#3C2216'], ['Deep brown','#7A4A30','#5A3320'], ['Brown','#9A6544','#7A4C31'],
+  ['Medium tan','#B98258','#976440'], ['Olive','#C49A6C','#A27B50'], ['Golden','#DDB688','#C29A6C'], ['Light','#E9C7A6','#CFA684'],
+  ['Fair','#F2D8C4','#DDB9A0'], ['Very fair','#F8E8DC','#E7CDB9']];
+// any shade between the tones: the slider runs 0 (very deep) to 9 (very fair)
+const hex = h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mixC = (a,b,f)=>'#'+hex(a).map((v,i)=>Math.round(v+(hex(b)[i]-v)*f).toString(16).padStart(2,'0')).join('');
+function skinAt(v){ const i = Math.min(8, Math.floor(v)), f = v - i; return [mixC(SKIN[i][1], SKIN[i+1][1], f), mixC(SKIN[i][2], SKIN[i+1][2], f)]; }
+function applySkin(){
+  const v = Math.max(0, Math.min(9, +state.skin)), [a, c] = skinAt(v);
+  svg.style.setProperty('--s0', a); svg.style.setProperty('--s1', c);
+  svg.style.setProperty('--sl', v < 3.5 ? 'rgba(0,0,0,.35)' : '#B98568');
+  root.style.setProperty('--skinNow', `radial-gradient(circle at 40% 35%, ${a}, ${c})`);
+  $('skinR').value = Math.round(v*100);
+  $('skinR').setAttribute('aria-valuetext', SKIN[Math.round(v)][0]);
+}
+root.style.setProperty('--skinTrack', 'linear-gradient(90deg,' + SKIN.map(t=>t[1]).join(',') + ')');
+$('skinR').addEventListener('input', ()=>{ state.skin = +$('skinR').value/100; applySkin(); });
+$('skinR').addEventListener('change', save);
+function applyMetal(){ METALS[state.metal].forEach((c,i)=>svg.style.setProperty('--m'+i, c)); }
+
+const imgs = new Map();
+function img(s){ if (!imgs.has(s.id)) imgs.set(s.id, corsImage(s.src)); return imgs.get(s.id); }
+
+/* ---------- view: millimeters ---------- */
+let vw = 80, vh = 60;
+function view(){
+  const r = board.getBoundingClientRect();
+  vw = state.zoom; vh = vw * (r.height / r.width || .75);
+  svg.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
+  // scale bar: a round number of mm about a fifth of the width
+  const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
+  $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
+  $('scaleTag').classList.toggle('dark', state.set!=='tray');
+  $('hint').style.color = state.set==='tray' ? 'rgba(246,237,228,.8)' : 'rgba(43,31,27,.7)'; $('hint').style.alignItems = state.set==='tray' ? 'center' : 'end'; $('hint').style.paddingBottom = '56px';
+  drawBack(); drawGrid();
+}
+const ro = new ResizeObserver(view); ro.observe(board);
+
+function el(tag, attrs, parent){ const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+
+/* ---------- settings: what's behind the stones ---------- */
+const SETS = {
+  tray: {zoom:80, cy:0, bg:'#2E2420', hint:'A velvet tray for laying out a collection'},
+  ring: {zoom:120, cy:-22, bg:'#F3E6DA', hint:'Seen from above on a finger'},
+  neck: {zoom:300, cy:40, bg:'#E9CDB5', hint:'A chain at the collarbone'},
+  wrist:{zoom:240, cy:0, bg:'#EADBCD', hint:'A bracelet on the wrist, seen from above'},
+  ear:  {zoom:104, cy:0, bg:'#EAD3C0', hint:'Two ears, life size, with the usual piercing spot marked'}
+};
+/* One hand for the ring and bracelet views: the back of a right hand, fingers pointing up (-y), thumb on the left,
+   wrist crease at y = 0, forearm below. Units are mm for an average adult hand (wrist about 48 mm across).
+   F: knuckle position, finger width at the ring line (d), length knuckle to tip, and the slight natural spread (lean, degrees). */
+const HAND = {
+  WH: 24, RING: 15,
+  F: { index:{kx:-27, ky:-88, d:17.5, len:72, lean:-3}, middle:{kx:-9, ky:-92, d:18, len:80, lean:-.8},
+       ring:{kx:9, ky:-89, d:17, len:75, lean:1.5}, pinky:{kx:25, ky:-80, d:14.8, len:58, lean:4.5} },
+  T: {kx:-38, ky:-46, d:20, len:56, lean:-26}      // thumb, from where it leaves the hand
+};
+function drawHand(g, id){
+  const N = v=>(+v).toFixed(2), P = ([x,y])=>`${N(x)} ${N(y)}`;
+  const spline = Q=>{ let d=''; for (let i=0;i<Q.length-1;i++){ const p0=Q[Math.max(0,i-1)], p1=Q[i], p2=Q[i+1], p3=Q[Math.min(Q.length-1,i+2)];
+    d += ` C ${N(p1[0]+(p2[0]-p0[0])/6)} ${N(p1[1]+(p2[1]-p0[1])/6)} ${N(p2[0]-(p3[0]-p1[0])/6)} ${N(p2[1]-(p3[1]-p1[1])/6)} ${P(p2)}`; } return d; };
+  const lin = (gid, x1,y1,x2,y2, stops)=>{ const gr = el('linearGradient',{id:gid, gradientUnits:'userSpaceOnUse', x1,y1,x2,y2},g);
+    stops.forEach(([o,c,op])=>el('stop',{offset:o,'stop-color':c,'stop-opacity':op??1},gr)); return `url(#${gid})`; };
+  const blur = el('filter',{id:id+'blur', x:'-30%', y:'-30%', width:'160%', height:'160%'},g); el('feGaussianBlur',{stdDeviation:1.4},blur);
+  // forearm half-width: narrowest at the wrist, fuller toward the elbow
+  const fh = d=>{ const u = Math.min(Math.max(d,0),160)/160; return HAND.WH + 9*u*u*(3-2*u); };
+  // back of the hand and forearm as one outline; the fingers are drawn over its top edge
+  const L = [], R = [];
+  for (let d=420; d>=0; d-=6){ L.push([-fh(d), d]); R.unshift([fh(d), d]); }
+  const top = [[31,-78],[17,-98],[0,-104],[-18,-103],[-34,-88]];
+  const palm = `M ${P(L[0])} L ${L.map(P).join(' L ')}`
+    + ` C -26.5 -8.5 -33.5 -18 -40 -26 C -45.5 -33 -49 -42 -49.3 -50 C -49.4 -54.5 -48.7 -57.5 -48 -60 C -46 -66 -43 -71 -40.5 -73 C -37.5 -75.5 -36 -79 ${P(top[4])}`
+    + spline(top.slice().reverse()).replace(/^/,'')
+    + ` C ${N(33)} -72 ${N(34)} -58 ${N(33)} -42 C ${N(32)} -28 ${N(27)} -12 ${N(HAND.WH)} 0 L ${R.map(P).join(' L ')} Z`;
+  el('path',{d:palm, fill:'#000', opacity:.10, filter:`url(#${id}blur)`, transform:'translate(.8 1.4)'},g);
+  el('path',{d:palm, fill:lin(id+'pal',-44,0,44,0,[[0,'var(--s1)'],[.25,'var(--s0)'],[.7,'var(--s0)'],[1,'var(--s1)']])},g);
+  // tendons and knuckles on the back of the hand: very faint
+  Object.values(HAND.F).forEach(F=>{
+    el('path',{d:`M ${N(F.kx*.25)} -6 C ${N(F.kx*.45)} -40 ${N(F.kx*.8)} -70 ${N(F.kx)} ${N(F.ky+6)}`, fill:'none', stroke:'#fff', 'stroke-width':2.2, opacity:.06, 'stroke-linecap':'round'},g);
+    el('ellipse',{cx:N(F.kx), cy:N(F.ky+2), rx:N(F.d*.32), ry:N(F.d*.22), fill:'#fff', opacity:.09},g);
+  });
+  // one finger: knuckle at (kx, ky), pointing up, leaning a few degrees; the base fades into the hand
+  const digit = (F, key, fade=[2,15], shOp=.16)=>{ const nail = true;
+    const w = F.d/2*1.04, len = F.len;
+    const dg = el('g',{transform:`translate(${N(F.kx)} ${N(F.ky)}) rotate(${F.lean})`},g);
+    const m = el('mask',{id:id+'m'+key, maskUnits:'userSpaceOnUse', x:-w*2, y:-len-10, width:w*4, height:len+40},dg);
+    el('rect',{x:-w*2, y:-len-10, width:w*4, height:len+40, fill:lin(id+'mf'+key,0,fade[0],0,fade[1],[[0,'#fff'],[1,'#000']])},m);
+    const st = [[-len+w*.95,.8],[-len*.62,.86],[-len*.35,.93],[0,1],[16,1.05]];
+    const Rr = st.map(([y,k])=>[w*k,y]), Ll = st.slice().reverse().map(([y,k])=>[-w*k,y]);
+    const d = `M 0 ${N(-len)} C ${N(w*.5)} ${N(-len)} ${N(w*.8)} ${N(-len+w*.35)} ${P(Rr[0])}${spline(Rr)} L ${P(Ll[0])}${spline(Ll)} C ${N(-w*.8)} ${N(-len+w*.35)} ${N(-w*.5)} ${N(-len)} 0 ${N(-len)} Z`;
+    const body = el('g',{mask:`url(#${id}m${key})`},dg);
+    el('path',{d, fill:'#000', opacity:shOp, filter:`url(#${id}blur)`, transform:'translate(.5 .9)'},body);
+    el('path',{d, fill:lin(id+'f'+key,-w*1.05,0,w*1.05,0,[[0,'var(--s1)'],[.22,'var(--s0)'],[.5,'var(--s0)'],[.8,'var(--s0)'],[1,'var(--s1)']])},body);
+    el('path',{d:`M ${N(-w*.15)} ${N(-len+w*1.4)} C ${N(-w*.2)} ${N(-len*.5)} ${N(-w*.2)} ${N(-len*.2)} ${N(-w*.18)} 4`, fill:'none', stroke:'#fff', 'stroke-width':N(w*.32), opacity:.07, 'stroke-linecap':'round'},body);
+    if (nail){
+      const nw = w*.6, nT = -len+w*.38, nB = -len+w*1.95;
+      el('path',{d:`M ${N(-nw)} ${N(nT+w*.55)} C ${N(-nw)} ${N(nT-w*.05)} ${N(nw)} ${N(nT-w*.05)} ${N(nw)} ${N(nT+w*.55)} L ${N(nw*.92)} ${N(nB-w*.45)} C ${N(nw*.85)} ${N(nB+w*.12)} ${N(-nw*.85)} ${N(nB+w*.12)} ${N(-nw*.92)} ${N(nB-w*.45)} Z`,
+        fill:'#F2CFC3', 'fill-opacity':.6, stroke:'#8A5A4A', 'stroke-width':.2, 'stroke-opacity':.35},dg);
+      el('path',{d:`M ${N(-nw*.9)} ${N(nT+w*.42)} C ${N(-nw*.8)} ${N(nT+w*.05)} ${N(nw*.8)} ${N(nT+w*.05)} ${N(nw*.9)} ${N(nT+w*.42)}`, fill:'none', stroke:'#F6E4DC', 'stroke-width':N(w*.12), opacity:.6, 'stroke-linecap':'round'},dg);
+      el('path',{d:`M ${N(-nw*.75)} ${N(nB-w*.05)} C ${N(-nw*.4)} ${N(nB+w*.22)} ${N(nw*.4)} ${N(nB+w*.22)} ${N(nw*.75)} ${N(nB-w*.05)}`, fill:'none', stroke:'var(--sl)', 'stroke-width':.25, opacity:.35, 'stroke-linecap':'round'},dg);
+      const wr = (y, n, sp, ww)=>{ for (let i=0;i<n;i++){ const yy = y+(i-(n-1)/2)*sp, k = ww*(1-Math.abs(i-(n-1)/2)*.22);
+        el('path',{d:`M ${N(-w*k)} ${N(yy+.25)} Q ${N(-w*k*.2)} ${N(yy-.75)} ${N(w*k*.1)} ${N(yy-.55)} T ${N(w*k)} ${N(yy+.2)}`, fill:'none', stroke:'var(--sl)', 'stroke-width':.22, opacity:.3, 'stroke-linecap':'round'},dg); } };
+      wr(Math.max(-len*.36, nB+w*1.9), 3, 1.15, .42); wr(nB+w*.6, 2, 1, .3);
+    }
+  };
+  digit(HAND.T, 't', [-14,2], .08);
+  ['pinky','index','ring','middle'].forEach(k=>digit(HAND.F[k], k));
+}
+function drawBack(){
+  gBack.innerHTML = '';
+  const s = state.set, W = 4000, H = 4000;
+  board.style.background = SETS[s].bg;
+  if (s==='tray'){
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#3A2C27'},gBack);
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#3A2C27',filter:'url(#velvet)'},gBack);
+  } else if (s==='ring'){
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F3E6DA'},gBack);
+    // finger as wide as the ring size's inside diameter; the band wraps slightly past it
+    const fd = 11.63 + 0.8128*state.ringSize, bw = state.band;
+    // the whole hand (back of a right hand, fingers up), scaled so the chosen finger is as wide as the ring size,
+    // turned so that finger points straight up, with the ring line at y = 0
+    const pick = HAND.F[state.finger] ? state.finger : 'ring', F = HAND.F[pick], sc = fd/F.d;
+    const a = F.lean*Math.PI/180, rx = F.kx + Math.sin(a)*HAND.RING, ry = F.ky - Math.cos(a)*HAND.RING;
+    drawHand(el('g',{transform:`scale(${sc}) rotate(${-F.lean}) translate(${-rx} ${-ry})`},gBack), 'r');
+    el('rect',{x:-fd/2-.6,y:-bw/2,width:fd+1.2,height:bw,rx:bw/2,fill:'url(#band)'},gBack);
+  } else if (s==='neck'){
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F1E2D6'},gBack);
+    // neck, shoulders and collarbones, life size (front view; the base of the neck is at y = 0)
+    el('path',{d:'M -52 -95 L -55 -30 C -56 -8 -70 4 -110 14 C -170 28 -215 40 -240 70 C -262 98 -268 160 -270 400 L 270 400 C 268 160 262 98 240 70 C 215 40 170 28 110 14 C 70 4 56 -8 55 -30 L 52 -95 Z', fill:'url(#skin)'},gBack);
+    // head and jaw, so the neck is life length (about 90 mm from the collar to under the chin)
+    el('path',{d:'M -50 -88 C -58 -100 -70 -112 -74 -135 C -80 -175 -82 -215 -78 -250 C -72 -310 -40 -345 0 -348 C 40 -345 72 -310 78 -250 C 82 -215 80 -175 74 -135 C 70 -112 58 -100 50 -88 C 30 -78 -30 -78 -50 -88 Z', fill:'url(#skin)'},gBack);
+    el('path',{d:'M -44 -86 C -20 -74 20 -74 44 -86', fill:'none', stroke:'var(--sl)', 'stroke-width':1.6, opacity:.35, 'stroke-linecap':'round'},gBack);
+    el('path',{d:'M -18 40 C -60 30 -110 24 -165 30 M 18 40 C 60 30 110 24 165 30', fill:'none', stroke:'var(--sl)', 'stroke-width':1.4, opacity:.45, 'stroke-linecap':'round'},gBack);
+    el('path',{d:'M 0 46 C -3 60 -3 80 0 100', fill:'none', stroke:'var(--sl)', 'stroke-width':1, opacity:.25},gBack);
+    drawChain();
+  } else if (s==='wrist'){
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#F1E2D6'},gBack);
+    // the same hand, turned so the fingers point right; the wrist (narrowest point) is at x = 0
+    drawHand(el('g',{transform:`rotate(90) scale(${wristHalf()/HAND.WH})`},gBack), 'w');
+    drawChain();
+  } else {
+    el('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#EAD3C0'},gBack);
+    // two ears seen from the side, life size (about 60 mm tall), with the usual piercing spot on each lobe
+    const EAR = 'M -3 -30 C 8 -33 17 -24 17 -12 C 17 -3 13 3 10 8 C 7 13 8 19 6 24 C 4 30 -3 32 -8 29 C -12 27 -12 21 -9 17 C -7 14 -10 11 -12 6 C -15 -2 -15 -12 -13 -19 C -11 -26 -8 -29 -3 -30 Z';
+    const FOLD = 'M -6 -22 C 2 -25 10 -19 10 -11 C 10 -4 6 0 3 4 M -4 -14 C 0 -16 4 -12 3 -7 C 2 -3 -2 -1 -4 2';
+    [[-24,-1,'Left'],[24,1,'Right']].forEach(([x,flip,name])=>{
+      const g = el('g',{transform:`translate(${x} -1) scale(${flip} 1)`},gBack);
+      el('path',{d:EAR, fill:'url(#skin)', stroke:'var(--sl)', 'stroke-width':.5},g);
+      el('path',{d:FOLD, fill:'none', stroke:'var(--sl)', 'stroke-width':.6, 'stroke-linecap':'round', opacity:.8},g);
+      el('circle',{cx:-2, cy:23, r:.7, fill:'var(--sl)'},g);   // piercing spot
+      const t = el('text',{x, y:-34.5, 'text-anchor':'middle', 'font-size':3.6, fill:'#6B4A3C', 'font-family':'Instrument Sans, sans-serif'},gBack); t.textContent = name + ' ear';
+    });
+  }
+}
+// the chain: a curve from the sides of the neck, long enough to use up the length that shows at the front.
+// About 230 mm of any necklace goes around the back of the neck.
+const NECK_A = 58, BACK = 230;
+function chainDepth(){
+  const F = state.neckLen*25.4 - BACK, a = NECK_A, len = d=>{ let L=0, px=-a, py=0; for (let i=1;i<=200;i++){ const x=-a+2*a*i/200, y=d*(1-(x/a)**2); L+=Math.hypot(x-px,y-py); px=x; py=y; } return L; };
+  let lo=0, hi=600; for (let n=0;n<40;n++){ const m=(lo+hi)/2; if (len(m) < F) lo=m; else hi=m; } return lo;
+}
+/* bracelet: wrist size and bracelet length (inches), as jewelers measure them */
+const wristHalf = ()=> state.wrist*25.4*.3/2;                       // a wrist seen from above is about 0.3 of its distance around
+function armHalf(x){ const k = wristHalf()/HAND.WH; if (x < 0){ const u = Math.min(-x, 160*k)/(160*k); return k*(HAND.WH + 9*u*u*(3-2*u)); } const t = Math.min(x/k, 40)/40; return k*(HAND.WH + 9*t*t*(3-2*t)); }
+function braceFit(){
+  const slack = (state.brace - state.wrist)*25.4;            // room between bracelet and wrist, mm
+  const bx = 1 + Math.max(0, slack)*.3, bow = Math.min(18, Math.max(1.5, slack*.45));
+  return {slack, bx, bow};
+}
+// the bracelet's centerline crossing the top of the wrist: x at a given y
+function braceX(y){ const {bx, bow} = braceFit(), h = armHalf(bx); return bx + bow*Math.max(0, 1-(y/h)**2); }
+const chainT = ()=> state.set==='wrist' ? state.bW : state.chainW, chainS = ()=> state.set==='wrist' ? state.bChain : state.chain;
+let CHAIN = '';
+function drawChain(){
+  const t = chainT(), st = chainS(), D = chainDepth();
+  // points along the curve, evenly spaced by distance
+  const N=2400, pts=[];
+  if (state.set==='wrist'){ const h = armHalf(braceFit().bx) + 1; for (let i=0;i<=N;i++){ const y=-h+2*h*i/N, x=braceX(y), q=pts[pts.length-1]; pts.push([x,y,q?q[2]+Math.hypot(x-q[0],y-q[1]):0]); } }
+  else { pts.push([-NECK_A, 0, 0]); for (let i=1;i<=N;i++){ const x=-NECK_A+2*NECK_A*i/N, y=D*(1-(x/NECK_A)**2), q=pts[pts.length-1]; pts.push([x,y,q[2]+Math.hypot(x-q[0],y-q[1])]); } }
+  CHAIN = 'M ' + pts.filter((_,i)=>i%20===0 || i===N).map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join(' L ');
+  const total = pts[pts.length-1][2];
+  let j = 0;
+  const at = d=>{ while (j<pts.length-2 && pts[j+1][2] < d) j++; const p=pts[j], q=pts[j+1], f=(d-p[2])/((q[2]-p[2])||1);
+    return [p[0]+(q[0]-p[0])*f, p[1]+(q[1]-p[1])*f, Math.atan2(q[1]-p[1], q[0]-p[0])*180/Math.PI]; };
+  const inView = (x,y)=> Math.abs(x-state.cx) < vw/2 + 8 && Math.abs(y-state.cy) < vh/2 + 8;
+  const g = el('g',{},gBack), out = [];
+  const put = (d, svg)=>{ const [x,y,ang] = at(d); if (inView(x,y)) out.push(`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${ang.toFixed(1)})">${svg}</g>`); };
+  const ring = (rx, ry, sw)=>`<ellipse rx="${rx}" ry="${ry}" fill="none" stroke="var(--m0)" stroke-width="${sw}"/><ellipse rx="${rx}" ry="${ry}" fill="none" stroke="var(--m1)" stroke-width="${sw*.45}"/>`;
+  const bar = (w, h)=>`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${h/2}" fill="var(--m0)"/><rect x="${-w/2+h*.15}" y="${-h*.25}" width="${w-h*.3}" height="${h*.3}" rx="${h*.15}" fill="var(--m1)"/>`;
+  j = 0;
+  if (st==='cable'){
+    const step = t*1.45; let n=0;
+    for (let d=0; d<total; d+=step, n++) put(d, n%2 ? bar(t*2.1, t*.42) : ring(t*1.05, t*.62, t*.32));
+  } else if (st==='paperclip'){
+    const step = t*3.1; for (let d=t*1.8; d<=total-t*1.8; d+=step) put(d, `<rect x="${-t*1.75}" y="${-t*.55}" width="${t*3.5}" height="${t*1.1}" rx="${t*.55}" fill="none" stroke="var(--m0)" stroke-width="${t*.3}"/><rect x="${-t*1.75}" y="${-t*.55}" width="${t*3.5}" height="${t*1.1}" rx="${t*.55}" fill="none" stroke="var(--m1)" stroke-width="${t*.13}"/>`);
+  } else if (st==='box'){
+    const step = t*1.02; for (let d=0; d<total; d+=step) put(d, `<rect x="${-t*.5}" y="${-t*.5}" width="${t}" height="${t}" fill="var(--m0)"/><rect x="${-t*.42}" y="${-t*.42}" width="${t*.84}" height="${t*.84}" fill="var(--m2)"/><rect x="${-t*.2}" y="${-t*.2}" width="${t*.4}" height="${t*.4}" fill="rgba(40,26,18,.55)"/><rect x="${-t*.42}" y="${-t*.42}" width="${t*.84}" height="${t*.14}" fill="var(--m1)"/>`);
+  } else if (st==='rope'){
+    const step = t*.42; let n=0;
+    for (let d=0; d<total; d+=step, n++) put(d, `<g transform="rotate(-38)"><rect x="${-t*.24}" y="${-t*.62}" width="${t*.48}" height="${t*1.24}" rx="${t*.24}" fill="var(${n%2?'--m2':'--m0'})"/><rect x="${-t*.08}" y="${-t*.5}" width="${t*.16}" height="${t*1}" rx="${t*.08}" fill="var(--m1)"/></g>`);
+  } else if (st==='snake'){
+    out.push(`<path d="${CHAIN}" fill="none" stroke="var(--m0)" stroke-width="${t}"/><path d="${CHAIN}" fill="none" stroke="var(--m2)" stroke-width="${t*.8}"/><path d="${CHAIN}" fill="none" stroke="var(--m1)" stroke-width="${t*.28}" transform="translate(0 ${-t*.18})"/>`);
+    const step = t*.28; for (let d=0; d<total; d+=step) put(d, `<rect x="${-t*.03}" y="${-t*.4}" width="${t*.06}" height="${t*.8}" fill="rgba(40,26,18,.25)"/>`);
+  } else {  // figaro: three short links, then a long one
+    let d=0, n=0;
+    while (true){ const long = n%4===3, rx = long ? t*1.9 : t*.95, step = long ? t*3.3 : t*1.4;
+      if (d + step > total) break;                 // never past the end of the chain
+      d += step/2; put(d, n%2 ? bar(rx*2, t*.42) : ring(rx, t*.6, t*.3)); d += step/2; n++; }
+  }
+  g.innerHTML = out.join('');
+}
+function drawGrid(){
+  gGrid.innerHTML = '';
+  if (!state.grid) return;
+  const col = state.set==='tray' ? '#F6EDE4' : '#2B1F1B';
+  const step = vw > 400 ? 25 : vw > 160 ? 10 : vw > 60 ? 5 : 1;
+  const L = state.cx-vw/2, R = state.cx+vw/2, T = state.cy-vh/2, Bt = state.cy+vh/2;
+  const x0 = Math.floor(L/step)*step, y0 = Math.floor(T/step)*step;
+  let d = '';
+  for (let x=x0; x<=R; x+=step) d += `M${x} ${T}V${Bt}`;
+  for (let y=y0; y<=Bt; y+=step) d += `M${L} ${y}H${R}`;
+  el('path',{d, stroke:col, 'stroke-width': vw/900, fill:'none'},gGrid);
+}
+
+/* ---------- settings that follow each stone's own outline ---------- */
+// the stone's edge, traced from the picture's transparency: 120 points in mm around its center.
+// A photo with no transparency (a stone on a plain background) gets an oval outline instead.
+const outlines = new Map();
+function outline(s){
+  if (outlines.has(s.id)) return outlines.get(s.id);
+  const i = img(s), w = s.L, h = s.W, N = 120;
+  const ell = Array.from({length:N},(_,k)=>{ const a=k/N*Math.PI*2; return [Math.cos(a)*w/2, Math.sin(a)*h/2]; });
+  if (!i.complete || !i.naturalWidth){ if (!i._w){ i._w = 1; i.addEventListener('load', ()=>{ outlines.delete(s.id); render(); }, {once:true}); } return ell; }
+  const S = 160, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(i, 0, 0, S, S);
+  let d; try { d = x.getImageData(0,0,S,S).data; } catch(e){ return ell; }
+  const A = (px,py)=> px<0||py<0||px>=S||py>=S ? 0 : d[(py*S+px)*4+3];
+  let sx=0, sy=0, n=0; for (let py=0; py<S; py+=2) for (let px=0; px<S; px+=2) if (A(px,py)>60){ sx+=px; sy+=py; n++; }
+  if (n < 20) return ell;
+  if (n > (S/2)*(S/2)*.97){ outlines.set(s.id, ell); return ell; }
+  const ox = sx/n, oy = sy/n, R = [];
+  for (let k=0; k<N; k++){
+    const a = k/N*Math.PI*2, ca = Math.cos(a), sa = Math.sin(a); let last = 0;
+    for (let t=0; t<S; t+=.5){ if (A(Math.round(ox+ca*t), Math.round(oy+sa*t)) > 60) last = t; }
+    R.push(last);
+  }
+  // photo cutouts have ragged edges: a median removes the jags but keeps real corners, then a light blur
+  const med = R.map((_,k)=>{ const w = []; for (let j=-3; j<=3; j++) w.push(R[(k+j+N)%N]); return w.sort((a,b)=>a-b)[3]; });
+  const Rs = med.map((_,k)=>(med[(k+N-2)%N] + 2*med[(k+N-1)%N] + 3*med[k] + 2*med[(k+1)%N] + med[(k+2)%N])/9);
+  const pts = Rs.map((r,k)=>{ const a = k/N*Math.PI*2; return [((ox + Math.cos(a)*r)/S - .5)*w, ((oy + Math.sin(a)*r)/S - .5)*h]; });
+  outlines.set(s.id, pts); return pts;
+}
+const sub = (a,b)=>[a[0]-b[0], a[1]-b[1]], nrm = v=>{ const l = Math.hypot(v[0],v[1])||1; return [v[0]/l, v[1]/l]; };
+// outward normal and how sharply the edge turns at each point (in degrees)
+function edgeInfo(P){
+  const N = P.length, k = 4;
+  return P.map((p,i)=>{
+    const a = P[(i-k+N)%N], b = P[(i+k)%N], t = nrm(sub(b,a)), n = [t[1], -t[0]];
+    const u = nrm(sub(a,p)), v = nrm(sub(b,p)), turn = 180 - Math.acos(Math.max(-1,Math.min(1,u[0]*v[0]+u[1]*v[1])))*180/Math.PI;
+    return {n, t, turn};
+  });
+}
+// where prongs go: on the corners and points first (pear tips, trillion corners, step-cut corners), then spaced evenly around the rest
+function prongSpots(P, E, want){
+  const N = P.length, L = [0];
+  for (let i=1; i<=N; i++) L.push(L[i-1] + Math.hypot(...sub(P[i%N], P[i-1])));
+  const per = L[N];
+  let corners = E.map((e,i)=>({i, turn:e.turn})).filter(c=> c.turn > 26 && E[(c.i+1)%N].turn <= c.turn && E[(c.i+N-1)%N].turn < c.turn)
+    .sort((a,b)=>b.turn-a.turn);
+  const n = want==='auto' ? (corners.filter(c=>c.turn>40).length===3 ? 3 : 4) : +want;
+  const pick = [];
+  for (const c of corners){ if (pick.length >= n) break; if (pick.every(j=>{ const dl = Math.abs(L[j]-L[c.i]); return Math.min(dl, per-dl) > per/(n*2.2); })) pick.push(c.i); }
+  let pos = pick.map(i=>L[i]);
+  if (!pos.length){ for (let j=0; j<n; j++) pos.push((per/(2*n) + j*per/n) % per); }   // round and oval: even and symmetric
+  while (pos.length < n){                                                                  // fill the widest gap
+    pos.sort((a,b)=>a-b); let gi = 0, gw = -1;
+    pos.forEach((p,j)=>{ const q = j+1<pos.length ? pos[j+1] : pos[0]+per, g = q-p; if (g > gw){ gw = g; gi = j; } });
+    pos.push((pos[gi] + gw/2) % per);
+  }
+  return pos.map(p=>{ let i = L.findIndex(l=>l>=p); if (i<0) i=0; return i % N; });
+}
+// sizes in mm: scaled to the stone so a 4 mm stone doesn't get chunky prongs
+const PRONG = {fine:.75, std:1, heavy:1.3}, RIM = {thin:.65, std:1, bold:1.45};
+const prongMM = (s,c)=> +(Math.max(.6, Math.min(1.4, .07*Math.min(s.L,s.W) + .42)) * PRONG[c.wt]).toFixed(2);
+const rimMM = (s,c)=> +(Math.max(.4, Math.min(1.1, .05*Math.min(s.L,s.W) + .32)) * RIM[c.rim]).toFixed(2);
+const cfgOf = it => it.st ? {...state.st, ...it.st} : {...state.st, hold:state.hold};
+const pathOf = P => 'M' + P.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L') + 'Z';
+function bezelSVG(s, c, P, E){
+  const t = rimMM(s,c), out = P.map((p,i)=>[p[0]+E[i].n[0]*t, p[1]+E[i].n[1]*t]), N = P.length;
+  if (!c.half) return `<path d="${pathOf(out)}" fill="url(#metalL)" filter="url(#shadow)"/>`;
+  // half bezel: metal on the two long sides only, open at the ends
+  const long = s.L >= s.W ? 1 : 0, keep = E.map(e=>Math.abs(e.n[long]) > .62);
+  let html = '';
+  for (let st=0; st<N; st++){
+    if (!keep[st] || keep[(st+N-1)%N]) continue;
+    const run = []; for (let j=st; keep[j%N] && run.length<N; j++) run.push(j%N);
+    if (run.length < N/8) continue;
+    const pts = run.map(j=>out[j]).concat(run.slice().reverse().map(j=>[P[j][0]-E[j].n[0]*.15, P[j][1]-E[j].n[1]*.15]));
+    html += `<path d="M${pts.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')}Z" fill="url(#metalL)" filter="url(#shadow)" stroke="var(--m0)" stroke-width=".06"/>`;
+  }
+  return html;
+}
+function lipSVG(s, c, P, E){
+  // the thin wall of metal that folds over the stone's edge
+  if (!c.half) return `<path d="${pathOf(P)}" fill="none" stroke="var(--m2)" stroke-width="${(rimMM(s,c)*.5).toFixed(2)}"/><path d="${pathOf(P)}" fill="none" stroke="var(--m3)" stroke-width=".07" opacity=".8"/>`;
+  return '';
+}
+let pEdit = false, pSel = -1, pDrag = null;
+const spotsOf = (it, c, P, E)=> it && it.pr ? it.pr : prongSpots(P, E, c.n);
+function prongSVG(s, c, P, E, it){
+  const d = prongMM(s,c), spots = spotsOf(it, c, P, E), editing = pEdit && it && it.k===sel;
+  let extra = '';
+  if (editing){
+    const hr = Math.max(d*1.1, vw/45);
+    extra = `<path d="${pathOf(P)}" fill="none" stroke="#fff" stroke-width="${(vw/500).toFixed(3)}" stroke-dasharray="${(vw/150).toFixed(2)} ${(vw/200).toFixed(2)}" opacity=".9" pointer-events="none"/>` +
+      spots.map((i,j)=>`<circle class="ph" data-pi="${j}" cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${hr.toFixed(3)}"/>` + (j===pSel ? `<circle cx="${P[i][0].toFixed(3)}" cy="${P[i][1].toFixed(3)}" r="${(d*.9).toFixed(3)}" fill="none" stroke="#F2A097" stroke-width="${(vw/350).toFixed(3)}" pointer-events="none"/>` : '')).join('');
+  }
+  return spots.map(i=>{
+    const p = P[i], e = E[i], ang = Math.atan2(e.n[1], e.n[0])*180/Math.PI;
+    if (e.turn > 58){ // a sharp point (pear or marquise tip): a V-prong that wraps the tip
+      const N = P.length, k = Math.max(3, Math.round(N*d/ (Math.hypot(s.L,s.W)*2.2))), a = P[(i-k+N)%N], b = P[(i+k)%N];
+      const tip = [p[0]-e.n[0]*d*.05, p[1]-e.n[1]*d*.05];
+      const pl = `${a[0].toFixed(3)} ${a[1].toFixed(3)} ${tip[0].toFixed(3)} ${tip[1].toFixed(3)} ${b[0].toFixed(3)} ${b[1].toFixed(3)}`;
+      return `<polyline points="${pl}" fill="none" stroke="var(--m0)" stroke-width="${(d*.78).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${pl}" fill="none" stroke="var(--m1)" stroke-width="${(d*.58).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${pl}" fill="none" stroke="var(--m3)" stroke-width="${(d*.16).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`;
+    }
+    const cx = p[0]-e.n[0]*d*.12, cy = p[1]-e.n[1]*d*.12;
+    if (c.tip==='claw') return `<ellipse cx="0" cy="0" rx="${(d*.62).toFixed(3)}" ry="${(d*.36).toFixed(3)}" transform="translate(${cx.toFixed(3)} ${cy.toFixed(3)}) rotate(${ang.toFixed(1)}) translate(${(-d*.12).toFixed(3)} 0)" fill="url(#bead)" stroke="var(--m0)" stroke-width=".05"/>`;
+    return `<circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${(d/2).toFixed(3)}" fill="url(#bead)" stroke="var(--m0)" stroke-width=".05"/>`;
+  }).join('') + extra;
+}
+function render(){
+  gSt.innerHTML = state.items.map(it=>{
+    const s = byId(it.sid); if (!s) return '';
+    const w = s.L, h = s.W, c = cfgOf(it), P = c.hold==='loose' ? null : outline(s), E = P && edgeInfo(P);
+    return `<g class="st${it.k===sel?' sel':''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
+      ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
+      <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none" ${c.hold==='bezel'?'':'filter="url(#shadow)"'}/>
+      ${c.hold==='bezel' ? lipSVG(s,c,P,E) : c.hold==='prong' ? prongSVG(s,c,P,E,it) : ''}
+      <rect class="ring" x="${-w/2-.8}" y="${-h/2-.8}" width="${w+1.6}" height="${h+1.6}" rx="1" stroke-width="${vw/400}"/>
+    </g>`;
+  }).join('');
+  $('hint').hidden = state.items.length > 0;
+  ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
+  syncDet(); summary(); save();
+}
+/* the Setting panel: changes go to every stone, or just the selected one */
+function syncDet(){
+  const it = state.items.find(i=>i.k===sel), mine = !!(it && it.st), c = it ? cfgOf(it) : {...state.st, hold:state.hold};
+  $('detOnly').hidden = !it; $('onlySel').checked = mine; $('detMatch').hidden = !mine;
+  $('detFor').textContent = mine ? 'This stone' : 'All stones';
+  document.getElementById('h-'+c.hold).checked = true;
+  $('detP').hidden = c.hold !== 'prong'; $('detB').hidden = c.hold !== 'bezel'; $('detRow').hidden = c.hold === 'loose';
+  const set = (n,v)=>{ const r = document.querySelector(`input[name=${n}][value="${v}"]`); if (r) r.checked = true; };
+  const P = it && c.hold==='prong' ? outline(byId(it.sid)) : null, cnt = it && it.pr ? it.pr.length : (P ? spotsOf(it, c, P, edgeInfo(P)).length : c.n);
+  $('pCountT').textContent = it && it.pr ? `${cnt} prongs · custom` : c.n==='auto' && !it ? 'Auto' : `${cnt} prongs`;
+  $('pMinus').disabled = cnt !== 'auto' && cnt <= 2; $('pPlus').disabled = cnt !== 'auto' && cnt >= 12;
+  $('pAuto').setAttribute('aria-pressed', !(it && it.pr) && c.n==='auto');
+  $('pEditRow').hidden = !it || c.hold!=='prong'; if (!it || c.hold!=='prong') pEdit = false;
+  $('pEdit').setAttribute('aria-pressed', pEdit); $('pEdit').textContent = pEdit ? 'Done' : 'Move prongs';
+  $('pDel').hidden = !pEdit || pSel < 0;
+  $('pHint').textContent = pEdit ? 'Drag a prong along the edge. Tap the dotted edge to add one. Tap Done when finished.' : 'Place each prong yourself for odd shapes';
+  set('pw', c.wt); set('pt', c.tip); set('bw', c.rim); set('bh', c.half ? 'half' : 'full');
+  const s = it && byId(it.sid);
+  $('detMM').textContent = s ? (c.hold==='prong' ? `${prongMM(s,c)} mm prongs on this ${s.L} × ${s.W} mm stone` : c.hold==='bezel' ? `${rimMM(s,c)} mm rim on this ${s.L} × ${s.W} mm stone` : '') : 'Sizes scale with each stone. Tap a stone to see it in mm.';
+}
+function setDet(k, v){
+  const it = state.items.find(i=>i.k===sel);
+  pushUndo();
+  if (it && $('onlySel').checked){ it.st = {...cfgOf(it), [k]:v}; }
+  else { if (k==='hold') state.hold = v; else state.st[k] = v; }
+  render();
+}
+// selection only: change classes and buttons, leave the stones as they are
+function markSel(){
+  gSt.querySelectorAll('.st').forEach(g=>g.classList.toggle('sel', +g.dataset.k===sel));
+  ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
+  syncDet();
+}
+function summary(){
+  const its = state.items.map(i=>byId(i.sid)).filter(Boolean);
+  if (!its.length){ $('sumCount').textContent='No stones yet'; $('sumDetail').textContent='Pick stones from the list'; $('sumPrice').textContent=fmtPrice(0); return; }
+  // each listing counts once, even if placed twice (a pair is one listing)
+  const uniq = [...new Set(its)];
+  const ct = uniq.reduce((a,s)=>a+(parseFloat(s.ct)||0),0), price = uniq.reduce((a,s)=>a+(s.price||0),0);
+  $('sumCount').textContent = `${its.length} stone${its.length>1?'s':''} placed`;
+  const mine = uniq.filter(s=>s.own).length;
+  $('sumDetail').textContent = `${uniq.length - mine} listing${uniq.length-mine===1?'':'s'}${mine?` + ${mine} of yours`:''} · ${ct.toFixed(2)} ct total`;
+  $('sumPrice').textContent = fmtPrice(price);
+}
+const snap = v => state.snap ? Math.round(v*2)/2 : v;
+// where earrings go: the piercing spot on each lobe
+const PIERCE = [[-22,22],[22,22]];
+const freeSpot = ([px,py]) => state.items.every(i=>Math.hypot(i.x-px, i.y-py) > 2);
+function add(s, x=0, y=0, dropped=false){
+  if (state.set==='neck' && !dropped && !state.items.length){
+    pushUndo(); const k = uid++;
+    state.items.push({k, sid:s.id, x:0, y:+(chainDepth() + state.chainW/2 + s.L/2).toFixed(1), r:90, hang:true}); sel = k; render(); return;
+  }
+  if (state.set==='wrist' && !dropped){
+    // stones go along the bracelet: the middle first, then alternating out toward each side
+    pushUndo(); const k = uid++, on = state.items.filter(i=>i.hang);
+    let y = 0; if (on.length){ const half = (i)=>{ const o = byId(i.sid); return o ? (i.r%180 ? o.L : o.W)/2 : 3; };
+      const lo = Math.min(...on.map(i=>i.y - half(i))), hi = Math.max(...on.map(i=>i.y + half(i))); y = (on.length % 2) ? hi + 1 + s.L/2 : lo - 1 - s.L/2; }
+    state.items.push({k, sid:s.id, x:+braceX(y).toFixed(2), y:+y.toFixed(2), r:90, hang:true}); sel = k; render(); return;
+  }
+  if (state.set==='ear' && !dropped){
+    const spots = PIERCE.filter(freeSpot);
+    if (s.pair && spots.length===2){
+      pushUndo(); const k1 = uid++, k2 = uid++;
+      state.items.push({k:k1, sid:s.id, x:PIERCE[0][0], y:PIERCE[0][1], r:0}, {k:k2, sid:s.id, x:PIERCE[1][0], y:PIERCE[1][1], r:0});
+      sel = k1; render(); return;
+    }
+    if (spots.length){ pushUndo(); const k = uid++; state.items.push({k, sid:s.id, x:spots[0][0], y:spots[0][1], r:0}); sel = k; render(); return; }
+  }
+  pushUndo();
+  // find the nearest open spot, spiraling out, so stones don't pile up
+  const rad = st => Math.hypot(st.L, st.W)/2;
+  const free = (px,py,r)=>state.items.every(i=>{ const o=byId(i.sid); return !o || Math.hypot(i.x-px,i.y-py) > r + rad(o) + .8; });
+  if (!dropped && (state.set==='neck' || state.set==='wrist') && state.items.length){ const last = state.items[state.items.length-1]; x = last.x; y = last.y; }
+  const r0 = rad(s); let best = null;
+  for (let ring=0; ring<60 && !best; ring++){
+    const steps = Math.max(1, ring*6);
+    for (let k=0; k<steps; k++){ const a = k/steps*Math.PI*2, px = x + Math.cos(a)*ring*1.5, py = y + Math.sin(a)*ring*1.5; if (free(px,py,r0)){ best=[px,py]; break; } }
+  }
+  if (best){ x=best[0]; y=best[1]; }
+  const k = uid++;
+  state.items.push({k, sid:s.id, x:snap(x), y:snap(y), r:0});
+  if (s.pair){ const k2 = uid++; state.items.push({k:k2, sid:s.id, x:snap(x + s.L + 1.5), y:snap(y), r:0}); }
+  sel = k; render();
+}
+
+/* pointer: drag stones on the board */
+function toMM(e){ const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+let drag = null;
+svg.addEventListener('pointerdown', e=>{
+  const g = e.target.closest('.st');
+  if (!g){
+    if (sel!==null){ sel=null; pEdit = false; pSel = -1; markSel(); render(); }
+    pts2.set(e.pointerId, [e.clientX, e.clientY]); svg.setPointerCapture(e.pointerId);
+    pan = pts2.size===1 ? {x:e.clientX, y:e.clientY, cx:state.cx, cy:state.cy} : null;
+    return;
+  }
+  const k = +g.dataset.k, it = state.items.find(i=>i.k===k), p = toMM(e);
+  if (pEdit && k===sel){
+    pushUndo(); svg.setPointerCapture(e.pointerId);
+    const h = e.target.closest('.ph');
+    if (h){ it.pr = curSpots(it); pDrag = {it, j:+h.dataset.pi, moved:false}; return; }
+    // a tap near the edge adds a prong there; a press inside the stone still moves the stone
+    const lp = localPt(it, e), P = outline(byId(it.sid)), ei = edgeIndex(it, e), dEdge = Math.hypot(P[ei][0]-lp[0], P[ei][1]-lp[1]);
+    if (dEdge < Math.max(1.2, vw/60)){ it.pr = curSpots(it); if (it.pr.length < 12){ it.pr.push(freeIndex(it, ei, -1)); pSel = it.pr.length-1; } render(); return; }
+    undo.pop(); svg.releasePointerCapture?.(e.pointerId);
+  }
+  if (k!==sel){ pEdit = false; pSel = -1; }
+  sel = k; pushUndo(); drag = {it, dx:it.x-p.x, dy:it.y-p.y, moved:false};
+  svg.setPointerCapture(e.pointerId); markSel();
+});
+svg.addEventListener('pointermove', e=>{
+  if (pts2.has(e.pointerId)){
+    const prev = pts2.get(e.pointerId); pts2.set(e.pointerId, [e.clientX, e.clientY]);
+    const r = board.getBoundingClientRect(), mmpx = vw / r.width;
+    if (pts2.size===2){ // pinch to zoom
+      const [a,b] = [...pts2.values()], others = [...pts2.entries()].find(([id])=>id!==e.pointerId)[1];
+      const d1 = Math.hypot(a[0]-b[0], a[1]-b[1]), d0 = Math.hypot(prev[0]-others[0], prev[1]-others[1]);
+      if (d0 > 0){ const m = toMM({clientX:(a[0]+b[0])/2, clientY:(a[1]+b[1])/2}); zoomAt(d0/d1, m.x, m.y); }
+    } else if (pan){ state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; view(); }
+    return;
+  }
+  if (pDrag){ pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
+  if (!drag) return; const p = toMM(e);
+  drag.it.x = snap(p.x+drag.dx); drag.it.y = snap(p.y+drag.dy); drag.moved = true; drag.it.hang = false;
+  const g = gSt.querySelector(`[data-k="${drag.it.k}"]`); if (g) g.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
+});
+const pts2 = new Map(); let pan = null;
+const endPan = e=>{ if (pts2.delete(e.pointerId)){ pan = null; if (!pts2.size) save(); } };
+svg.addEventListener('pointerup', endPan); svg.addEventListener('pointercancel', endPan);
+svg.addEventListener('wheel', e=>{ if (!e.ctrlKey && !root.classList.contains('fullMode')) return; e.preventDefault(); const m = toMM(e); zoomAt(Math.exp(e.deltaY*.0015), m.x, m.y); }, {passive:false});
+const endDrag = ()=>{ if (pDrag){ if (!pDrag.moved){ undo.pop(); pSel = pSel===pDrag.j ? -1 : pDrag.j; } pDrag = null; render(); return; } if (!drag) return; const moved = drag.moved; if (!moved) undo.pop(); drag = null; if (moved){ summary(); save(); } };
+svg.addEventListener('pointerup', endDrag); svg.addEventListener('pointercancel', endDrag);
+
+/* keyboard on a selected stone */
+gSt.addEventListener('focusin', e=>{ const g=e.target.closest('.st'); if (g && sel!==+g.dataset.k){ sel=+g.dataset.k; render(); gSt.querySelector(`[data-k="${sel}"]`)?.focus(); } });
+document.addEventListener('keydown', e=>{
+  // only while the focus is in the app (or nowhere in particular), never while typing
+  if (sel===null || e.target.closest('input,select,textarea,[contenteditable]')) return;
+  if (e.target !== document.body && !root.contains(e.target)) return;
+  const it = state.items.find(i=>i.k===sel); if (!it) return;
+  const d = e.shiftKey ? 2 : .5, mv = {ArrowLeft:[-d,0],ArrowRight:[d,0],ArrowUp:[0,-d],ArrowDown:[0,d]}[e.key];
+  if (mv){ pushUndo(); it.x+=mv[0]; it.y+=mv[1]; e.preventDefault(); }
+  else if (e.key==='r' || e.key==='R'){ pushUndo(); it.r = (it.r + (e.shiftKey?-15:15)+360)%360; }
+  else if (e.key==='Delete' || e.key==='Backspace'){ remove(); e.preventDefault(); return; }
+  else return;
+  render(); gSt.querySelector(`[data-k="${sel}"]`)?.focus();
+});
+
+/* toolbar */
+const selItem = () => state.items.find(i=>i.k===sel);
+$('tRotL').onclick = ()=>{ const it=selItem(); if(!it) return; pushUndo(); it.r=(it.r+345)%360; render(); };
+$('tRotR').onclick = ()=>{ const it=selItem(); if(!it) return; pushUndo(); it.r=(it.r+15)%360; render(); };
+$('tDup').onclick = ()=>{ const it=selItem(); if(!it) return; pushUndo(); const k=uid++; state.items.push({...it, k, x:it.x+3, y:it.y+3}); sel=k; render(); };
+$('tFront').onclick = ()=>{ const i=state.items.findIndex(x=>x.k===sel); if(i<0) return; pushUndo(); state.items.push(state.items.splice(i,1)[0]); render(); };
+function remove(){ const i=state.items.findIndex(x=>x.k===sel); if(i<0) return; pushUndo(); state.items.splice(i,1); sel=null; render(); }
+$('tDel').onclick = remove;
+$('tUndo').onclick = ()=>{ const u=undo.pop(); if(!u) return; state.items=JSON.parse(u); sel=null; $('tUndo').disabled=!undo.length; render(); };
+$('clear').onclick = ()=>{ if(!state.items.length) return; pushUndo(); state.items=[]; sel=null; render(); };
+
+/* ---------- full screen ---------- */
+// in full screen, the metal, setting and skin tone controls move into a panel over the board (and back out after)
+const FS_PARTS = ['metalRow','detRow','skinRow'], fsHome = FS_PARTS.map(id=>{ const e = $(id); return [e, e.parentNode, e.nextSibling]; });
+function fsOpen(open){ $('fsPanel').hidden = !open; $('fsStyle').setAttribute('aria-expanded', open); }
+function fsPanelMove(on){
+  if (on){ FS_PARTS.forEach(id=>$('fsPanel').appendChild($(id))); fsOpen(innerWidth > 860); }
+  else { fsHome.slice().reverse().forEach(([e,p,n])=>p.insertBefore(e, n && n.parentNode===p ? n : null)); fsOpen(false); }
+}
+$('fsStyle').onclick = ()=> fsOpen($('fsPanel').hidden);
+$('fsBtn').onclick = async ()=>{
+  const on = !root.classList.contains('fullMode');
+  root.classList.toggle('fullMode', on); document.documentElement.style.overflow = on ? 'hidden' : '';
+  $('fsBtn').setAttribute('aria-pressed', on); $('fsBtn').lastChild.textContent = on ? 'Exit full screen' : 'Full screen';
+  fsPanelMove(on);
+  try{ if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.(); else if (!on && document.fullscreenElement) await document.exitFullscreen(); }catch(e){}
+};
+document.addEventListener('fullscreenchange', ()=>{ if (!document.fullscreenElement && root.classList.contains('fullMode')) $('fsBtn').click(); });
+document.addEventListener('keydown', e=>{ if (e.key==='Escape' && root.classList.contains('fullMode') && dlg.hidden && $('shDlg').hidden) $('fsBtn').click(); });
+
+/* ---------- the stone list ---------- */
+let filter = 'all';
+function listHTML(){
+  const q = $('q').value.trim().toLowerCase();
+  const inTab = s => filter==='all' || (filter==='mine' ? s.own : !s.own && s.from===filter);
+  const empty = filter==='mine' ? '<p class="note">No stones of yours yet. Tap “Add your own stone”.</p>' : STONES.some(s=>!s.own) ? '<p class="note">No stones match.</p>' : '<p class="note">No stones from the shop yet.</p>';
+  return STONES.filter(s => inTab(s) && (!q || `${s.label} ${s.kind||''}`.toLowerCase().includes(q)))
+    .map(s=>`<div class="cell">${s.own?`<button type="button" class="del" data-del="${esc(s.id)}" aria-label="Remove ${esc(s.label)} from my stones">×</button>`:''}<button type="button" class="item" data-id="${esc(s.id)}"><img alt="" src="${esc(s.src)}" loading="lazy"><strong>${esc(s.label)}</strong><span>${s.est?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair</em>':''}${!s.own && s.from==='tray'?'<em>The Tray</em>':''}${!s.own && !s.available?'<em>Sold</em>':''}${s.own?`<em>Yours, ${esc(s.how)}</em>`:''}</button></div>`).join('') || empty;
+}
+const drawList = ()=>{ $('list').innerHTML = listHTML(); };
+$('q').addEventListener('input', drawList);
+document.querySelectorAll('.gd-studio .filters button').forEach(b=>b.addEventListener('click',()=>{
+  filter = b.dataset.f; document.querySelectorAll('.gd-studio .filters button').forEach(x=>x.setAttribute('aria-pressed', x===b)); drawList();
+}));
+// tap adds to the middle; with a mouse you can also drag a stone onto the board
+let lib = null;
+$('list').addEventListener('pointerdown', e=>{
+  if (e.target.closest('.del')) return;
+  const b = e.target.closest('.item'); if (!b) return;
+  lib = {id:b.dataset.id, x:e.clientX, y:e.clientY, ghost:null, mouse:e.pointerType==='mouse'};
+});
+addEventListener('pointermove', e=>{
+  if (!lib || !lib.mouse) return;
+  if (!lib.ghost && Math.hypot(e.clientX-lib.x, e.clientY-lib.y) > 6){
+    lib.ghost = document.createElement('img'); lib.ghost.className='ghost'; lib.ghost.src = byId(lib.id).src; lib.ghost.alt=''; root.appendChild(lib.ghost);
+  }
+  if (lib.ghost){ lib.ghost.style.left = e.clientX+'px'; lib.ghost.style.top = e.clientY+'px'; }
+});
+addEventListener('pointerup', e=>{
+  if (!lib) return; const s = byId(lib.id);
+  if (lib.ghost){
+    lib.ghost.remove();
+    const r = board.getBoundingClientRect();
+    if (s && e.clientX>r.left && e.clientX<r.right && e.clientY>r.top && e.clientY<r.bottom){ const p = toMM(e); add(s, p.x, p.y, true); }
+  } else if (s && Math.hypot(e.clientX-lib.x, e.clientY-lib.y) < 8) add(s, 0, 0);
+  lib = null;
+});
+addEventListener('pointercancel', ()=>{ if (lib?.ghost) lib.ghost.remove(); lib = null; });
+let delTimer = null;
+$('list').addEventListener('click', e=>{
+  const d = e.target.closest('.del'); if (!d) return;
+  e.stopPropagation();
+  if (!d.classList.contains('sure')){
+    // first tap asks, so a stray tap doesn't throw away a stone
+    $('list').querySelectorAll('.del.sure').forEach(x=>{ x.classList.remove('sure'); x.textContent='×'; });
+    d.classList.add('sure'); d.textContent = 'Remove?';
+    clearTimeout(delTimer); delTimer = setTimeout(()=>{ d.classList.remove('sure'); d.textContent='×'; }, 3500);
+    return;
+  }
+  const id = d.dataset.del, i = STONES.findIndex(s=>s.id===id); if (i<0) return;
+  STONES.splice(i,1); keepOwn();
+  if (state.items.some(t=>t.sid===id)){ pushUndo(); state.items = state.items.filter(t=>t.sid!==id); sel = null; }
+  drawList(); render();
+});
+$('list').addEventListener('keydown', e=>{ const b=e.target.closest('.item'); if (b && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); const s = byId(b.dataset.id); if (s) add(s); } });
+
+/* ---------- controls ---------- */
+const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+const ringUI = ()=>{ $('skinRow').hidden = state.set==='tray'; $('ringBox').hidden = $('bandBox').hidden = $('fingerBox').hidden = state.set!=='ring'; $('chainBox').hidden = $('chainWBox').hidden = !['neck','wrist'].includes(state.set); $('lenBox').hidden = state.set!=='neck'; $('wristBox').hidden = $('braceBox').hidden = state.set!=='wrist';
+  $('chainStyle').value = chainS(); $('chainW').value = String(chainT()); fitNote(); };
+function fitNote(){
+  if (state.set!=='wrist'){ $('fitNote').hidden = true; return; }
+  const sl = state.brace - state.wrist; $('fitNote').hidden = false;
+  $('fitNote').textContent = sl < .25 ? 'Too tight: go at least ½" over the wrist' : sl <= .6 ? 'Snug fit' : sl <= 1.1 ? 'Comfortable fit' : 'Loose fit';
+}
+document.querySelectorAll('input[name=set]').forEach(r=>r.addEventListener('change',()=>{ state.set=radio('set'); state.zoom=SETS[state.set].zoom; state.cx=0; state.cy=SETS[state.set].cy; $('zoom').value=state.zoom; ringUI(); hangOnChain(); view(); neckView(); wristView(); render(); }));
+$('ringSize').innerHTML = Array.from({length:21},(_,i)=>3+i*.5).map(v=>`<option value="${v}">${v}  (${(11.63+0.8128*v).toFixed(1)} mm)</option>`).join('');
+$('ringSize').value = '6.5';
+$('ringSize').addEventListener('change',()=>{ state.ringSize=+$('ringSize').value; drawBack(); save(); });
+$('fingerSel').addEventListener('change',()=>{ state.finger=$('fingerSel').value; drawBack(); save(); });
+$('bandW').addEventListener('change',()=>{ state.band=+$('bandW').value; drawBack(); save(); });
+$('chainStyle').addEventListener('change',()=>{ if (state.set==='wrist') state.bChain=$('chainStyle').value; else state.chain=$('chainStyle').value; drawBack(); save(); });
+$('chainW').addEventListener('change',()=>{ const r0 = anchors(); if (state.set==='wrist') state.bW=+$('chainW').value; else state.chainW=+$('chainW').value; moveAlong(r0); drawBack(); render(); });
+$('wristSize').addEventListener('change',()=>{ const r0 = anchors(); state.wrist=+$('wristSize').value; moveAlong(r0); fitNote(); drawBack(); render(); });
+$('braceLen').addEventListener('change',()=>{ const r0 = anchors(); state.brace=+$('braceLen').value; moveAlong(r0); fitNote(); drawBack(); render(); });
+$('neckLen').addEventListener('change',()=>{ const r0 = anchors(); state.neckLen=+$('neckLen').value; moveAlong(r0); drawBack(); render(); });
+// where each stone's spot on the chain is now, so stones can follow the chain when it changes
+function anchors(){ const m = new Map(); state.items.forEach(i=>m.set(i.k, state.set==='wrist' ? [braceX(i.y), 0] : [0, chainDepth()+state.chainW/2])); return m; }
+function moveAlong(r0){
+  const r1 = anchors();
+  state.items.forEach(i=>{ if (!(i.hang || state.set==='neck')) return; const a = r0.get(i.k), b = r1.get(i.k); i.x = +(i.x + b[0]-a[0]).toFixed(2); i.y = +(i.y + b[1]-a[1]).toFixed(2); });
+  neckView(); wristView();
+}
+function wristView(){ if (state.set!=='wrist') return; state.cx = braceFit().bx + 55; state.cy = 0; view(); }
+// keep the neck and the bottom of the chain centered in view
+function neckView(){
+  if (state.set!=='neck') return;
+  const r = board.getBoundingClientRect(), asp = r.height/r.width || .75, top = -165, bot = chainDepth() + 30 + Math.max(0, ...state.items.map(i=>{ const s = byId(i.sid); return s ? i.y - chainDepth() + s.L/2 : 0; }));
+  state.zoom = Math.round(Math.min(600, Math.max(300, (bot-top)*1.08/asp))); $('zoom').value = state.zoom;
+  state.cx = 0; state.cy = (top + bot)/2; view();
+}
+// stones brought over from another view hang centered from the bottom of the chain
+function hangOnChain(){
+  if (!['neck','wrist'].includes(state.set) || !state.items.length || state.items.some(i=>i.hang)) return;
+  if (state.set==='wrist'){ // line them up along the bracelet, centered on the top of the wrist
+    const ys = state.items.map(i=>i.y), my = (Math.min(...ys)+Math.max(...ys))/2;
+    state.items.forEach(i=>{ i.y = +(i.y - my).toFixed(2); i.x = +braceX(i.y).toFixed(2); i.hang = true; });
+    return;
+  }
+  const sz = i=>{ const s = byId(i.sid); return s ? (i.r%180 ? s.L : s.W)/2 : 0; };
+  const x0 = Math.min(...state.items.map(i=>i.x)), x1 = Math.max(...state.items.map(i=>i.x)), top = Math.min(...state.items.map(i=>i.y - sz(i)));
+  const dx = -(x0+x1)/2, dy = chainDepth() + state.chainW/2 - top;
+  state.items.forEach(i=>{ i.x = +(i.x+dx).toFixed(2); i.y = +(i.y+dy).toFixed(2); i.hang = true; });
+}
+document.querySelectorAll('input[name=metal]').forEach(r=>r.addEventListener('change',()=>{ state.metal=radio('metal'); applyMetal(); render(); }));
+document.querySelectorAll('input[name=hold]').forEach(r=>r.addEventListener('change',()=>setDet('hold', radio('hold'))));
+[['pw','wt'],['pt','tip'],['bw','rim']].forEach(([n,k])=>document.querySelectorAll(`input[name=${n}]`).forEach(r=>r.addEventListener('change',()=>setDet(k, radio(n)))));
+document.querySelectorAll('input[name=bh]').forEach(r=>r.addEventListener('change',()=>setDet('half', radio('bh')==='half')));
+$('onlySel').addEventListener('change',()=>{ const it = state.items.find(i=>i.k===sel); if (!it) return; pushUndo(); if ($('onlySel').checked) it.st = cfgOf(it); else delete it.st; render(); });
+// prong count and hand placement
+function curSpots(it){ const s = byId(it.sid), P = outline(s); return it.pr ? it.pr.slice() : prongSpots(P, edgeInfo(P), cfgOf(it).n); }
+function stepProngs(dir){
+  const it = state.items.find(i=>i.k===sel);
+  pushUndo();
+  if (!it){ const n = state.st.n==='auto' ? 4 : +state.st.n; state.st.n = Math.max(2, Math.min(12, n + dir)); render(); return; }
+  const P = outline(byId(it.sid)), N = P.length, pr = curSpots(it).sort((a,b)=>a-b);
+  const gap = (a,b)=> ((b - a + N) % N) || N;
+  if (dir > 0 && pr.length < 12){ // add one in the widest open stretch of edge
+    let gi = 0, gw = -1; pr.forEach((p,j)=>{ const g = gap(p, pr[(j+1)%pr.length]); if (g > gw){ gw = g; gi = j; } });
+    pr.push((pr[gi] + Math.round(gw/2)) % N);
+  } else if (dir < 0 && pr.length > 2){ // take away the selected one, or the one crowded closest to its neighbors
+    let j = pSel >= 0 && pSel < pr.length ? pr.indexOf(curSpots(it)[pSel]) : -1;
+    if (j < 0){ let best = 1e9; pr.forEach((p,q)=>{ const g = gap(pr[(q-1+pr.length)%pr.length], p) + gap(p, pr[(q+1)%pr.length]); if (g < best){ best = g; j = q; } }); }
+    pr.splice(j, 1);
+  }
+  it.pr = pr; pSel = -1; render();
+}
+$('pMinus').onclick = ()=> stepProngs(-1);
+$('pPlus').onclick = ()=> stepProngs(1);
+$('pAuto').onclick = ()=>{ const it = state.items.find(i=>i.k===sel); pushUndo(); if (it){ delete it.pr; if (it.st) it.st.n = 'auto'; else state.st.n = 'auto'; } else state.st.n = 'auto'; pSel = -1; render(); };
+$('pEdit').onclick = ()=>{ pEdit = !pEdit; pSel = -1; render(); };
+$('pDel').onclick = ()=> stepProngs(-1);
+// nearest point on a stone's edge to where you tapped
+function localPt(it, e){ const p = toMM(e), a = -it.r*Math.PI/180, dx = p.x-it.x, dy = p.y-it.y; return [dx*Math.cos(a) - dy*Math.sin(a), dx*Math.sin(a) + dy*Math.cos(a)]; }
+// a prong can't sit on top of another: keep it at least about a prong's width from its neighbors
+function freeIndex(it, want, skip){
+  const s = byId(it.sid), P = outline(s), N = P.length, gapPts = Math.max(3, Math.round(N * prongMM(s, cfgOf(it))*1.6 / perim(P)));
+  const near = i => it.pr.some((q,j)=> j!==skip && Math.min((i-q+N)%N, (q-i+N)%N) < gapPts);
+  if (!near(want)) return want;
+  for (let d=1; d<N/2; d++){ for (const i of [(want+d)%N, (want-d+N)%N]) if (!near(i)) return i; }
+  return want;
+}
+const perim = P=> P.reduce((a,p,i)=>a + Math.hypot(p[0]-P[(i+1)%P.length][0], p[1]-P[(i+1)%P.length][1]), 0);
+function edgeIndex(it, e){
+  const p = toMM(e), a = -it.r*Math.PI/180, dx = p.x-it.x, dy = p.y-it.y;
+  const lx = dx*Math.cos(a) - dy*Math.sin(a), ly = dx*Math.sin(a) + dy*Math.cos(a), P = outline(byId(it.sid));
+  let bi = 0, bd = 1e9; P.forEach((q,i)=>{ const d = (q[0]-lx)**2 + (q[1]-ly)**2; if (d < bd){ bd = d; bi = i; } });
+  return bi;
+}
+$('detMatch').addEventListener('click',()=>{ const it = state.items.find(i=>i.k===sel); if (!it) return; pushUndo(); delete it.st; render(); });
+$('zoom').addEventListener('input',()=>{
+  // zoom toward the selected stone, or the bottom of the chain on the necklace, so the thing you're looking at stays in view
+  const it = state.items.find(i=>i.k===sel), f = +$('zoom').value / state.zoom;
+  const tx = it ? it.x : state.set==='neck' ? 0 : state.cx, ty = it ? it.y : state.set==='neck' ? chainDepth() : state.cy;
+  const k = Math.min(1, Math.max(0, 1 - f));  // the more you zoom in, the closer the view moves to the target
+  state.cx += (tx - state.cx) * k * 1.6; state.cy += (ty - state.cy) * k * 1.6;
+  state.zoom = +$('zoom').value; view(); render();
+});
+function zoomAt(f, mx, my){ // zoom by f, keeping the point under the cursor still
+  const nz = Math.max(20, Math.min(600, state.zoom*f)), k = nz/state.zoom;
+  if (mx!==undefined){ state.cx = mx - (mx-state.cx)*k; state.cy = my - (my-state.cy)*k; }
+  state.zoom = nz; $('zoom').value = Math.round(nz); view(); render();
+}
+$('snap').addEventListener('change',()=>{ state.snap=$('snap').checked; save(); });
+$('showGrid').addEventListener('change',()=>{ state.grid=$('showGrid').checked; drawGrid(); save(); });
+// bezels need the stone image loaded first
+addEventListener('load', ()=>render());
+STONES.forEach(s=>img(s).addEventListener('load',()=>{ outlines.delete(s.id); if (state.items.some(i=>i.sid===s.id)) render(); }));
+
+/* ---------- saved layouts (this browser only) ---------- */
+const LS = 'gem-dunbar-layouts';
+const getSaved = ()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || []; }catch(e){ return []; } };
+function fillSaved(){ $('loadLay').innerHTML = '<option value="">Open a saved layout</option>' + getSaved().map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
+$('saveLay').onclick = ()=>{
+  if (!state.items.length){ $('sumDetail').textContent='Add a stone first'; return; }
+  const list = getSaved(), name = `${{tray:'Tray',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
+  list.unshift({name, state:JSON.parse(JSON.stringify(state))});
+  try{ localStorage.setItem(LS, JSON.stringify(list.slice(0,20))); $('sumDetail').textContent='Layout saved in this browser'; }catch(e){ $('sumDetail').textContent='Couldn’t save in this browser'; }
+  fillSaved();
+};
+$('loadLay').onchange = ()=>{ const l = getSaved()[+$('loadLay').value]; if (!l) return; pushUndo(); load(l.state); $('loadLay').value=''; };
+
+/* ---------- picture ---------- */
+const toData = src => fetch(src).then(r=>r.blob()).then(b=>new Promise(ok=>{ const f=new FileReader(); f.onload=()=>ok(f.result); f.readAsDataURL(b); }));
+$('saveImg').onclick = async ()=>{
+  if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
+  sel = null; pEdit = false; pSel = -1; render();
+  try{
+    const clone = svg.cloneNode(true), r = board.getBoundingClientRect(), W = Math.round(r.width*2), H = Math.round(r.height*2);
+    clone.setAttribute('width', W); clone.setAttribute('height', H);
+    const st = getComputedStyle(svg); [0,1,2,3].forEach(i=>clone.style.setProperty('--m'+i, st.getPropertyValue('--m'+i)));
+    // page-only marks (selection outline, prong handles) rely on the page's CSS: drop them from the picture
+    clone.querySelectorAll('.ring, .ph, [stroke-dasharray]').forEach(e=>e.remove());
+    // inline every picture so the export carries them
+    for (const im of clone.querySelectorAll('image')){ const h = im.getAttribute('href'); if (!h.startsWith('data:')) im.setAttribute('href', await toData(h)); }
+    // CSS variables don't survive outside the page: write the metal colors in
+    let xml = new XMLSerializer().serializeToString(clone);
+    [0,1,2,3].forEach(i=>{ xml = xml.split(`var(--m${i})`).join(METALS[state.metal][i]); });
+    { const [a,c] = skinAt(Math.max(0,Math.min(9,+state.skin))); xml = xml.split('var(--s0)').join(a).split('var(--s1)').join(c).split('var(--sl)').join(state.skin < 3.5 ? 'rgba(0,0,0,.35)' : '#B98568'); }
+    const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); await im.decode();
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'); x.fillStyle = SETS[state.set].bg; x.fillRect(0,0,W,H); x.drawImage(im,0,0,W,H);
+    // brand tag: an orange block in the bottom-left corner, rounded on its top-right corner
+    const th = Math.round(Math.min(W,H)*.075), fs = Math.round(th*.42);
+    x.font = `${fs}px Marcellus, serif`; const tw = Math.round(x.measureText('THE GEM DUNBAR').width + th*.9), rr = th*.45;
+    x.fillStyle = '#F2A097'; x.beginPath(); x.moveTo(0, H-th); x.lineTo(tw-rr, H-th); x.arcTo(tw, H-th, tw, H-th+rr, rr); x.lineTo(tw, H); x.lineTo(0, H); x.closePath(); x.fill();
+    x.fillStyle = '#2B1F1B'; x.textBaseline = 'middle'; x.fillText('THE GEM DUNBAR', th*.45, H - th/2);
+    const blob = await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));
+    download(blob, 'gem-dunbar-layout.jpg');
+  }catch(e){ $('sumDetail').textContent='Couldn’t save the picture'; }
+};
+
+/* ---------- keep work through reloads (this browser only) ---------- */
+const CUR = 'gem-dunbar-studio-current';
+let saveT = null;
+function save(){ clearTimeout(saveT); saveT = setTimeout(()=>{ try{ localStorage.setItem(CUR, JSON.stringify({state, uid})); }catch(e){} }, 250); }
+function load(s){
+  state = {...state, ...s, st:{n:'auto', wt:'std', tip:'round', rim:'std', half:false, ...(s.st||{})}};
+  state.items = (state.items||[]).filter(i=>byId(i.sid));
+  if (!SETS[state.set]) state.set = 'tray';
+  uid = Math.max(uid, ...state.items.map(i=>i.k+1), 1);
+  document.getElementById({tray:'s-tray',ring:'s-ring',neck:'s-neck',wrist:'s-wrist',ear:'s-ear'}[state.set]).checked = true;
+  $('wristSize').value = String(state.wrist ?? 6.25); $('braceLen').value = String(state.brace ?? 7);
+  document.getElementById({yellow:'mt-y',white:'mt-w',rose:'mt-r',silver:'mt-s'}[state.metal] || 'mt-y').checked = true;
+  document.getElementById({loose:'h-loose',prong:'h-prong',bezel:'h-bezel'}[state.hold] || 'h-prong').checked = true;
+  $('zoom').value = state.zoom; $('snap').checked = state.snap; $('showGrid').checked = state.grid;
+  $('ringSize').value = String(state.ringSize ?? 6.5); $('fingerSel').value = state.finger || 'ring'; $('bandW').value = String(state.band ?? 2);
+  $('chainStyle').value = state.chain || 'cable'; $('chainW').value = String(state.chainW ?? 1.5); $('neckLen').value = String(state.neckLen ?? 18); state.cx = state.cx || 0; state.cy = state.cy ?? (SETS[state.set]||{}).cy ?? 0; ringUI();
+  sel = null; state.skin = state.skin ?? 7; applySkin(); applyMetal(); view(); render();
+}
+function start(d){
+  if (d && d.state){ if (d.uid) uid = Math.max(uid, +d.uid || 1); load(d.state); } else { applySkin(); applyMetal(); view(); render(); }
+  // a link like ?stone=13 (from a product page) or #stone-13 starts with that stone placed
+  const sp = stoneParam(), s = sp && byId(sp);
+  if (s && !state.items.some(i=>i.sid===s.id)) add(s);
+  else if (sp && !s) $('sumDetail').textContent = 'That stone isn’t in the shop right now';
+  // a shared design link (#d=...) opens that exact layout
+  const dm = /^#d=([zj][\w-]+)$/.exec(location.hash);
+  if (dm) unpack(dm[1]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1})); load({...state, ...d}); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
+}
+/* ---------- share a design: a link that rebuilds this exact layout, plus a spec a jeweler can quote from ---------- */
+const SHARE_BASE = location.origin + location.pathname + '#d=';
+const b64u = bytes=>{ let s=''; bytes.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u = t=> Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0));
+async function pack(obj){
+  const raw = new TextEncoder().encode(JSON.stringify(obj));
+  try { const cs = new CompressionStream('deflate-raw'), out = new Response(new Blob([raw]).stream().pipeThrough(cs)); return 'z' + b64u(new Uint8Array(await out.arrayBuffer())); }
+  catch(e){ return 'j' + b64u(raw); }
+}
+async function unpack(t){
+  const bytes = unb64u(t.slice(1));
+  if (t[0]==='z'){ const ds = new DecompressionStream('deflate-raw'); return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text()); }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const KEEP = ['set','metal','hold','st','ringSize','finger','band','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy'];
+function designOf(){
+  const d = {}; KEEP.forEach(k=>d[k]=state[k]);
+  d.items = state.items.filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st,pr,hang})=>({sid,x,y,r,...(st?{st}:{}),...(pr?{pr}:{}),...(hang?{hang}:{})}));
+  return d;
+}
+const fr = v=> String(v).replace('.25','¼').replace('.75','¾').replace('.5','½');
+function specText(){
+  const M = {yellow:'14k yellow gold', white:'14k white gold', rose:'14k rose gold', silver:'sterling silver'}, its = state.items.map(i=>({i, s:byId(i.sid)})).filter(o=>o.s);
+  const CH = {cable:'cable', box:'box', rope:'rope', snake:'snake', figaro:'figaro', paperclip:'paperclip'};
+  const piece = state.set==='ring' ? `Ring, US size ${state.ringSize}, ${state.band} mm band, for the ${({index:'index',middle:'middle',ring:'ring',pinky:'little'})[state.finger||'ring']} finger`
+    : state.set==='neck' ? `Necklace, ${state.neckLen}" ${CH[state.chain]} chain, ${state.chainW} mm`
+    : state.set==='wrist' ? `Bracelet, ${fr(state.brace)}" ${CH[state.bChain]} chain, ${state.bW} mm (for a ${fr(state.wrist)}" wrist)`
+    : state.set==='ear' ? 'Earrings' : 'Loose stones, laid out together';
+  const L = ['THE GEM DUNBAR · DESIGN SPEC', '', `Piece: ${piece}`, `Metal: ${M[state.metal]}`, '', `Stones (${its.length}):`];
+  const groups = []; its.forEach(o=>{ const key = o.s.id + JSON.stringify(cfgOf(o.i)) + (o.i.pr ? 'p' : ''); const g = groups.find(g=>g.key===key); if (g) g.n++; else groups.push({key, ...o, n:1}); });
+  groups.forEach(({i,s,n:cnt},n)=>{
+    const c = cfgOf(i); let how;
+    if (c.hold==='prong'){ const P = outline(s), cnt = i.pr ? i.pr.length : prongSpots(P, edgeInfo(P), c.n).length; how = `${cnt} ${c.tip==='claw'?'claw':'round'} prongs, ${prongMM(s,c)} mm${i.pr?', placed by hand (see layout)':''}`; }
+    else how = c.hold==='bezel' ? `${c.half?'half':'full'} bezel, ${rimMM(s,c)} mm rim` : 'loose';
+    L.push(`${n+1}. ${cnt>1 ? cnt + ' × ' : ''}${s.own ? s.name + ' (customer’s own stone, ' + (s.how||'measured') + ')' : s.label}, ${s.est?'about ':''}${s.L} × ${s.W} mm${s.ct ? ', ' + s.ct + ' ct' : ''}`);
+    L.push(`   Setting: ${how}`);
+    if (!s.own && s.url) L.push(`   ${location.origin}${s.url}`);
+  });
+  const uniq = [...new Set(its.filter(o=>!o.s.own).map(o=>o.s))], price = uniq.reduce((a,s)=>a+(s.price||0),0);
+  L.push('', `Stones from The Gem Dunbar: ${fmtPrice(price)}`, 'Sizes marked “about” are estimates until the stone is measured.');
+  return L.join('\n');
+}
+async function openShare(){
+  if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
+  $('shLink').value = 'Making link…'; $('shSpec').value = specText(); $('shMsg').textContent = '';
+  $('shOwn').hidden = !state.items.some(i=>{ const s = byId(i.sid); return s && s.own; });
+  $('shDlg').hidden = false; $('shX').focus();
+  $('shLink').value = SHARE_BASE + await pack(designOf());
+}
+async function copy(text, what){
+  try { await navigator.clipboard.writeText(text); $('shMsg').textContent = what + ' copied'; }
+  catch(e){ $('shMsg').textContent = 'Press and hold to copy'; }
+}
+$('shareBtn').onclick = openShare;
+// open this design on the try-on page, and bring every layout saved here along with it, so try-on can show them all
+const TRY_BASE = (CFG.tryUrl || '/pages/try-it-on') + '#s=';
+const designFrom = st=>{ const d = {}; KEEP.forEach(k=>d[k]=st[k]); d.hold = st.hold;
+  d.items = (st.items||[]).filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st:c,pr})=>({sid,x,y,r,...(c?{st:c}:{}),...(pr?{pr}:{})})); return d; };
+$('tryBtn').onclick = ()=>{
+  const saved = getSaved().map(l=>({name:l.name, d:designFrom(l.state)})).filter(l=>l.d.items.length);
+  if (!state.items.length && !saved.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
+  const bundle = {cur: state.items.length ? designFrom(state) : null, saved};
+  window.open(TRY_BASE + 'j' + b64u(new TextEncoder().encode(JSON.stringify(bundle))), '_blank', 'noopener');
+  const own = state.items.some(i=>{ const s = byId(i.sid); return s && s.own; });
+  $('sumDetail').textContent = own ? 'Opening try-on. Your own stones stay here, so they won’t show there yet.'
+    : `Opening try-on${saved.length ? ` with your ${saved.length} saved layout${saved.length>1?'s':''}` : ''}`;
+};
+$('shX').onclick = ()=>{ $('shDlg').hidden = true; $('shareBtn').focus(); };
+$('shDlg').addEventListener('click', e=>{ if (e.target.id==='shDlg') $('shX').click(); });
+$('shDlg').addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.stopPropagation(); $('shX').click(); } });
+$('shCopyL').onclick = ()=>{ $('shLink').select(); copy($('shLink').value, 'Link'); };
+$('shCopyS').onclick = ()=>{ $('shSpec').select(); copy($('shSpec').value, 'Spec'); };
+/* ---------- add your own stone ---------- */
+const dlg = $('dlg');
+let own = null, method = 'know', photo = null, handles = null;
+const HOW = { know:'measured', photo:'measured from photo', screen:'measured on screen', carat:'estimated from carats' };
+
+function openDlg(){ dlg.hidden = false; $('dlgX').focus(); calcOwn(); }
+function closeDlg(){ dlg.hidden = true; $('addOwn').focus(); }
+$('addOwn').onclick = openDlg; $('dlgX').onclick = closeDlg; $('dlgCancel').onclick = closeDlg;
+dlg.addEventListener('keydown', e=>{ if (e.key==='Escape') closeDlg(); });
+dlg.addEventListener('click', e=>{ if (e.target===dlg) closeDlg(); });
+
+/* ---------- marking the stone (and the card) on the photo ---------- */
+let sbox = null;      // the stone's box, in photo pixels: [x0,y0,x1,y1]
+// background fill from the edges: spreads through pixels that change gently AND stay close to the color it
+// started from, so it can't creep across a soft edge into a card or a stone
+function wand(p, w, h, tl=10, ta=45){
+  const m = new Uint8Array(w*h), seed = new Int32Array(w*h), st = [];
+  const d3 = (i,j)=>Math.abs(p[i]-p[j])+Math.abs(p[i+1]-p[j+1])+Math.abs(p[i+2]-p[j+2]);
+  const add = (q,s)=>{ if(!m[q]){ m[q]=1; seed[q]=s; st.push(q); } };
+  for (let i=0;i<w;i++){ add(i,i); add((h-1)*w+i,(h-1)*w+i); } for (let j=0;j<h;j++){ add(j*w,j*w); add(j*w+w-1,j*w+w-1); }
+  // breadth-first, so each pixel is claimed by the nearest edge color first
+  for (let hd=0; hd<st.length; hd++){ const q=st[hd], qx=q%w, qy=(q/w)|0, s0=seed[q];
+    for (const nq of [qx>0?q-1:-1, qx<w-1?q+1:-1, qy>0?q-w:-1, qy<h-1?q+w:-1])
+      if (nq>=0 && !m[nq] && d3(q*4,nq*4) < tl*3 && d3(s0*4,nq*4) < ta*3) add(nq,s0); }
+  return m;
+}
+// cut the stone out of whatever is inside its box, at full photo resolution
+function convexHull(pts){
+  pts.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  const cr = (o,a,b)=>(a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+  for (const p of pts){ while (lo.length>1 && cr(lo[lo.length-2],lo[lo.length-1],p) <= 0) lo.pop(); lo.push(p); }
+  for (let i=pts.length-1;i>=0;i--){ const p=pts[i]; while (up.length>1 && cr(up[up.length-2],up[up.length-1],p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0,-1).concat(up.slice(0,-1));
+}
+function cutBox(){
+  eView = null; eSel = -1;
+  const [bx0,by0,bx1,by1] = sbox, bw = bx1-bx0, bh = by1-by0;
+  // 1. find the stone's outline on a small copy
+  const k = Math.min(1, 420/Math.max(bw,bh)), w = Math.max(8,Math.round(bw*k)), h = Math.max(8,Math.round(bh*k));
+  const c = document.createElement('canvas'); c.width=w; c.height=h; const x = c.getContext('2d',{willReadFrequently:true});
+  x.drawImage(photo, bx0, by0, bw, bh, 0, 0, w, h);
+  const p = x.getImageData(0,0,w,h).data, bgm = wand(p, w, h, 8, 38);
+  const lab = new Int32Array(w*h), st = []; let best = null;
+  for (let q0=0;q0<w*h;q0++){
+    if (bgm[q0] || lab[q0]) continue;
+    const o = {id:q0+1, n:0, cx:0, cy:0}; lab[q0]=o.id; st.push(q0);
+    while (st.length){ const q=st.pop(), qx=q%w, qy=(q/w)|0; o.n++; o.cx+=qx; o.cy+=qy;
+      for (const nq of [qx>0?q-1:-1, qx<w-1?q+1:-1, qy>0?q-w:-1, qy<h-1?q+w:-1]) if (nq>=0 && !bgm[nq] && !lab[nq]){ lab[nq]=o.id; st.push(nq); } }
+    o.cx/=o.n; o.cy/=o.n; o.score = o.n / (1 + Math.hypot(o.cx-w/2, o.cy-h/2)/(w+h)*6);
+    if (!best || o.score > best.score) best = o;
+  }
+  const ok = best && best.n > w*h*.06;
+  // cut stones are convex: wrap the outline so bright rims and facets that look like the background aren't lost
+  let hull;
+  if (ok){
+    const pts = [];
+    for (let y=0;y<h;y++){ let mn=-1, mx=-1; for (let xx=0;xx<w;xx++) if (lab[y*w+xx]===best.id){ if (mn<0) mn=xx; mx=xx; } if (mn>=0){ pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]); } }
+    hull = convexHull(pts);
+  } else hull = [[0,0],[w,0],[w,h],[0,h]];
+  // the outline in photo pixels, thinned to a handful of dots you can move
+  poly = simplify(hull.map(([qx,qy])=>[bx0 + qx/k, by0 + qy/k]), Math.max(bw,bh)*.012);
+  autoPoly = poly.map(p=>p.slice()); found = ok;
+  renderCut(); drawEdit();
+  $('editWrap').hidden = false;
+  $('ownMsg').textContent = ok ? 'Stone cut out. Check the outline below.' : 'Couldn’t separate the stone from its background. Fit the outline to the stone below, or redraw the box.';
+}
+let poly = null, autoPoly = null, found = false;
+// fewer points, same shape (Douglas–Peucker), kept between 6 and 24 dots
+function simplify(pts, tol){
+  const dp = (a, b, list)=>{ let md=0, mi=-1; const [x1,y1]=a, [x2,y2]=b, L=Math.hypot(x2-x1,y2-y1)||1;
+    list.forEach((p,i)=>{ const d = Math.abs((x2-x1)*(y1-p[1])-(x1-p[0])*(y2-y1))/L; if (d>md){ md=d; mi=i; } });
+    if (md > tol && mi>=0){ return [...dp(a, list[mi], list.slice(0,mi)), list[mi], ...dp(list[mi], b, list.slice(mi+1))]; } return []; };
+  if (pts.length < 4) return pts;
+  // split the closed loop at its two farthest points
+  let i0 = 0, i1 = 0, best = 0; pts.forEach((p,i)=>{ const d = Math.hypot(p[0]-pts[0][0], p[1]-pts[0][1]); if (d>best){ best=d; i1=i; } });
+  const A = pts.slice(i0, i1+1), B = pts.slice(i1).concat([pts[0]]);
+  let out = [pts[i0], ...dp(pts[i0], pts[i1], A.slice(1,-1)), pts[i1], ...dp(pts[i1], pts[0], B.slice(1,-1))];
+  if (out.length < 6){ out = []; for (let j=0;j<8;j++) out.push(pts[Math.floor(j*pts.length/8)]); }
+  while (out.length > 24){ out = out.filter((_,j)=>j%2===0); }
+  return out;
+}
+// the tightest box around the outline at any angle: its long side is the stone's length
+function minBox(pts){
+  let best = null; const cx = pts.reduce((a,p)=>a+p[0],0)/pts.length, cy = pts.reduce((a,p)=>a+p[1],0)/pts.length;
+  for (let deg=0; deg<180; deg+=1){
+    const t = deg*Math.PI/180, c = Math.cos(t), s2 = Math.sin(t);
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    for (const [px,py] of pts){ const u=(px-cx)*c+(py-cy)*s2, v=-(px-cx)*s2+(py-cy)*c; if(u<x0)x0=u; if(u>x1)x1=u; if(v<y0)y0=v; if(v>y1)y1=v; }
+    const area = (x1-x0)*(y1-y0);
+    if (!best || area < best.area - 1e-6) best = {area, t, x0, x1, y0, y1, cx, cy};
+  }
+  // long side runs across
+  if (best.y1-best.y0 > best.x1-best.x0){ const t = best.t + Math.PI/2; return minBoxAt(pts, t, cx, cy); }
+  return best;
+}
+function minBoxAt(pts, t, cx, cy){
+  const c = Math.cos(t), s2 = Math.sin(t); let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for (const [px,py] of pts){ const u=(px-cx)*c+(py-cy)*s2, v=-(px-cx)*s2+(py-cy)*c; if(u<x0)x0=u; if(u>x1)x1=u; if(v<y0)y0=v; if(v>y1)y1=v; }
+  return {area:(x1-x0)*(y1-y0), t, x0, x1, y0, y1, cx, cy};
+}
+// cut the full-resolution photo along the outline, turned so the long side runs left to right
+function renderCut(){
+  const B = minBox(poly), lw = B.x1-B.x0, sh = B.y1-B.y0;
+  const kh = Math.min(1, 1400/Math.max(lw,sh)), up = Math.max(1, Math.min(3, 600/Math.max(lw*kh, sh*kh))), z = kh*up;
+  const W = Math.max(4, Math.round(lw*z)), H = Math.max(4, Math.round(sh*z)), g = Math.max(1, W/220);
+  const hi = document.createElement('canvas'); hi.width = W; hi.height = H; const x = hi.getContext('2d', {willReadFrequently:true});
+  // photo pixel (px,py) -> canvas: rotate by -t around the center, then shift into the box
+  const place = c=>{ c.translate(-B.x0*z, -B.y0*z); c.scale(z,z); c.rotate(-B.t); c.translate(-B.cx, -B.cy); };
+  x.save(); x.imageSmoothingQuality = 'high'; place(x); x.drawImage(photo, 0, 0); x.restore();
+  if (up > 1.05){
+    const id = x.getImageData(0,0,W,H), s0 = new Uint8ClampedArray(id.data), d = id.data, amt = Math.min(.9, .35*up);
+    for (let yy=1;yy<H-1;yy++) for (let xx=1;xx<W-1;xx++){ const i=(yy*W+xx)*4;
+      for (let ch=0;ch<3;ch++){ const v = s0[i+ch], bl = (s0[i+ch-4]+s0[i+ch+4]+s0[i+ch-W*4]+s0[i+ch+W*4])/4; d[i+ch] = v + (v-bl)*amt*2; } }
+    x.putImageData(id,0,0);
+  }
+  const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const m = mk.getContext('2d');
+  m.filter = `blur(${Math.max(.6, g*.5)}px)`; m.save(); place(m);
+  m.beginPath(); poly.forEach(([px,py],i)=> i?m.lineTo(px,py):m.moveTo(px,py)); m.closePath(); m.restore();
+  m.fillStyle = '#000'; m.fill();
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(mk,0,0); x.globalCompositeOperation = 'source-over';
+  own = { cv:hi, found, long:lw, short:sh };
+  showOwn();
+}
+
+/* ---------- check the outline: move, add and remove dots ---------- */
+const eCv = $('eCv'), ex = eCv.getContext('2d');
+let eView = null, eSel = -1, eDrag = -1;
+function drawEdit(){
+  if (!poly) return;
+  const xs = poly.map(p=>p[0]), ys = poly.map(p=>p[1]);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (!eView || eDrag < 0){ const pad = Math.max(x1-x0, y1-y0)*.25; eView = {x0:Math.max(0,x0-pad), y0:Math.max(0,y0-pad), x1:Math.min(photo.naturalWidth,x1+pad), y1:Math.min(photo.naturalHeight,y1+pad)}; }
+  const vw = eView.x1-eView.x0, vh = eView.y1-eView.y0, W = 900, s = W/vw; eView.s = s;
+  eCv.width = W; eCv.height = Math.round(vh*s);
+  ex.imageSmoothingQuality = 'high'; ex.drawImage(photo, eView.x0, eView.y0, vw, vh, 0, 0, W, eCv.height);
+  const P = poly.map(([px,py])=>[(px-eView.x0)*s, (py-eView.y0)*s]);
+  ex.fillStyle = 'rgba(20,14,12,.55)'; ex.beginPath(); ex.rect(0,0,W,eCv.height); P.forEach((p,i)=>i?ex.lineTo(...p):ex.moveTo(...p)); ex.closePath(); ex.fill('evenodd');
+  ex.strokeStyle = '#F2A097'; ex.lineWidth = 3; ex.beginPath(); P.forEach((p,i)=>i?ex.lineTo(...p):ex.moveTo(...p)); ex.closePath(); ex.stroke();
+  const r = W/60;
+  P.forEach((p,i)=>{ const q = P[(i+1)%P.length], mx2 = (p[0]+q[0])/2, my2 = (p[1]+q[1])/2;
+    ex.beginPath(); ex.arc(mx2,my2,r*.65,0,Math.PI*2); ex.fillStyle='rgba(255,255,255,.85)'; ex.fill();
+    ex.strokeStyle='#A03E0D'; ex.lineWidth=2.5; ex.beginPath(); ex.moveTo(mx2-r*.35,my2); ex.lineTo(mx2+r*.35,my2); ex.moveTo(mx2,my2-r*.35); ex.lineTo(mx2,my2+r*.35); ex.stroke(); });
+  P.forEach((p,i)=>{ ex.beginPath(); ex.arc(p[0],p[1],r,0,Math.PI*2); ex.fillStyle = i===eSel ? '#A03E0D' : '#FFFFFF'; ex.fill(); ex.lineWidth = 3; ex.strokeStyle = '#2B1F1B'; ex.stroke(); });
+  $('eDel').disabled = eSel < 0 || poly.length <= 3;
+}
+const ePt = e=>{ const r = eCv.getBoundingClientRect(), cx = (e.clientX-r.left)/r.width*eCv.width, cy = (e.clientY-r.top)/r.height*eCv.height; return [eView.x0 + cx/eView.s, eView.y0 + cy/eView.s, cx, cy]; };
+eCv.addEventListener('pointerdown', e=>{
+  if (!poly) return; const [px,py,cx,cy] = ePt(e), r = eCv.width/60 * Math.max(1.4, eCv.width/eCv.getBoundingClientRect().width*.9);
+  const P = poly.map(([a,b])=>[(a-eView.x0)*eView.s, (b-eView.y0)*eView.s]);
+  let i = P.findIndex(p=>Math.hypot(p[0]-cx, p[1]-cy) < r);
+  if (i < 0){ // a + between two dots adds a dot there
+    const j = P.findIndex((p,n)=>{ const q = P[(n+1)%P.length]; return Math.hypot((p[0]+q[0])/2-cx, (p[1]+q[1])/2-cy) < r; });
+    if (j >= 0){ poly.splice(j+1, 0, [px,py]); i = j+1; }
+  }
+  eSel = i; eDrag = i; if (i>=0) eCv.setPointerCapture(e.pointerId); drawEdit();
+});
+eCv.addEventListener('pointermove', e=>{ if (eDrag<0) return; const [px,py] = ePt(e); poly[eDrag] = [Math.max(0,Math.min(photo.naturalWidth,px)), Math.max(0,Math.min(photo.naturalHeight,py))]; drawEdit(); });
+eCv.addEventListener('pointerup', ()=>{ if (eDrag<0) return; eDrag = -1; renderCut(); calcOwn(); drawMeasure(); drawEdit(); });
+$('eDel').onclick = ()=>{ if (eSel<0 || poly.length<=3) return; poly.splice(eSel,1); eSel = -1; renderCut(); calcOwn(); drawMeasure(); drawEdit(); };
+$('eReset').onclick = ()=>{ if (!autoPoly) return; poly = autoPoly.map(p=>p.slice()); eSel = -1; eView = null; renderCut(); calcOwn(); drawMeasure(); drawEdit(); };
+
+function showOwn(){
+  const pc = $('ownCv'), k = Math.min(pc.width/own.cv.width, pc.height/own.cv.height), x = pc.getContext('2d');
+  x.clearRect(0,0,pc.width,pc.height); x.drawImage(own.cv, (pc.width-own.cv.width*k)/2, (pc.height-own.cv.height*k)/2, own.cv.width*k, own.cv.height*k);
+}
+
+/* label the separate objects in a small copy of an image region */
+function objects(src, sx, sy, sw, sh, max, tol){
+  const k = Math.min(1, max/Math.max(sw,sh)), w = Math.max(8,Math.round(sw*k)), h = Math.max(8,Math.round(sh*k));
+  const c = document.createElement('canvas'); c.width=w; c.height=h; const x = c.getContext('2d',{willReadFrequently:true});
+  x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+  const p = x.getImageData(0,0,w,h).data, bgm = wand(p, w, h, tol, tol*4.5), lab = new Int32Array(w*h), list = [], st = [];
+  for (let q0=0;q0<w*h;q0++){
+    if (bgm[q0] || lab[q0]) continue;
+    const o = {id:list.length+1, n:0, x0:w, y0:h, x1:0, y1:0, sat:0, lum:0}; lab[q0]=o.id; st.push(q0);
+    while (st.length){ const q=st.pop(), qx=q%w, qy=(q/w)|0, i=q*4; o.n++;
+      if(qx<o.x0)o.x0=qx; if(qx>o.x1)o.x1=qx; if(qy<o.y0)o.y0=qy; if(qy>o.y1)o.y1=qy;
+      const a=Math.max(p[i],p[i+1],p[i+2]), b=Math.min(p[i],p[i+1],p[i+2]); o.sat += a?(a-b)/a:0; o.lum += a;
+      for (const nq of [qx>0?q-1:-1, qx<w-1?q+1:-1, qy>0?q-w:-1, qy<h-1?q+w:-1]) if (nq>=0 && !bgm[nq] && !lab[nq]){ lab[nq]=o.id; st.push(nq); } }
+    o.sat/=o.n; o.lum/=o.n;
+    // back to photo pixels
+    o.X0 = sx + o.x0/k; o.Y0 = sy + o.y0/k; o.X1 = sx + (o.x1+1)/k; o.Y1 = sy + (o.y1+1)/k;
+    o.fill = o.n / ((o.x1-o.x0+1)*(o.y1-o.y0+1));
+    o.edge = o.x0<=1 || o.y0<=1 || o.x1>=w-2 || o.y1>=h-2;
+    list.push(o);
+  }
+  return {list, lab, w, h, k};
+}
+// a bank card: a big, solid rectangle about 1.6 times as long as it is wide
+function findCard(){
+  const W = photo.naturalWidth, H = photo.naturalHeight, {list} = objects(photo, 0, 0, W, H, 360, 10);
+  const cards = list.filter(o=>{ const bw=o.X1-o.X0, bh=o.Y1-o.Y0, r=Math.max(bw,bh)/Math.min(bw,bh);
+    return bw*bh > W*H*.06 && o.fill > .78 && r > 1.2 && r < 2 && !o.edge; }).sort((a,b)=>b.n-a.n);
+  return cards[0] || null;
+}
+// the object under a point: try small regions first, then larger, until the object sits wholly inside one
+function objectAt(px, py, avoid){
+  const W = photo.naturalWidth, H = photo.naturalHeight, m = Math.min(W,H);
+  let last = null;
+  for (const f of [.1,.16,.24,.34,.48]){
+    const half = m*f, sx = Math.max(0,px-half), sy = Math.max(0,py-half), sw = Math.min(W,px+half)-sx, sh = Math.min(H,py+half)-sy;
+    const R = objects(photo, sx, sy, sw, sh, 300, 10);
+    const tx = Math.round((px-sx)*R.k), ty = Math.round((py-sy)*R.k);
+    let o = R.list.find(z=>z.id === R.lab[Math.min(R.h-1,ty)*R.w + Math.min(R.w-1,tx)]);
+    if (!o) o = R.list.filter(z=>z.n > 12).sort((a,b)=>Math.hypot((a.X0+a.X1)/2-px,(a.Y0+a.Y1)/2-py) - Math.hypot((b.X0+b.X1)/2-px,(b.Y0+b.Y1)/2-py))[0];
+    if (!o) continue;
+    if (avoid && o.X0 >= avoid.X0 && o.X1 <= avoid.X1 && o.Y0 >= avoid.Y0 && o.Y1 <= avoid.Y1 && f > .3) continue;
+    last = o; if (!o.edge) break;
+  }
+  if (!last) return null;
+  const pad = Math.max(2, (last.X1-last.X0)*.06);
+  return [Math.max(0,last.X0-pad), Math.max(0,last.Y0-pad), Math.min(W,last.X1+pad), Math.min(H,last.Y1+pad)];
+}
+// the stone: the most colorful object that isn't the card. A plain light holder (gem jar, foam) is looked
+// inside; a coin is plain too but has nothing colorful in it, so it stays a candidate for the ruler instead.
+function findStone(card){
+  const W = photo.naturalWidth, H = photo.naturalHeight, {list} = objects(photo, 0, 0, W, H, 360, 10);
+  const outside = o => !card || o.X1 < card.X0 || o.X0 > card.X1 || o.Y1 < card.Y0 || o.Y0 > card.Y1;
+  const maxN = Math.max(1, ...list.map(o=>o.n));
+  const cand = list.filter(o=>o!==card && outside(o) && o.n > Math.max(20, maxN*.01) && !o.edge);
+  const opts = [];
+  for (const o of cand){
+    if (o.lum > 140 && o.sat < .3){
+      const inner = objects(photo, o.X0, o.Y0, o.X1-o.X0, o.Y1-o.Y0, 300, 10).list
+        .filter(z=>!z.edge && z.n > 10 && z.sat > o.sat + .12).sort((x,y)=>y.sat*Math.sqrt(y.n) - x.sat*Math.sqrt(x.n))[0];
+      if (inner && (inner.X1-inner.X0)*(inner.Y1-inner.Y0) > (o.X1-o.X0)*(o.Y1-o.Y0)*.02){ opts.push({o:inner, sat:inner.sat, holder:o}); continue; }
+    }
+    opts.push({o, sat:o.sat});
+  }
+  const best = opts.sort((x,y)=>(y.sat - x.sat) || (y.o.n - x.o.n))[0];
+  if (!best) return {box:null, coin:null};
+  const z = best.o, pad = Math.max(2,(z.X1-z.X0)*.08);
+  // a round, plain object that isn't the stone (or its jar) is probably the quarter
+  const coin = cand.filter(o=>o!==best.o && o!==best.holder).find(o=>{ const bw=o.X1-o.X0, bh=o.Y1-o.Y0; return Math.max(bw,bh)/Math.min(bw,bh) < 1.15 && o.fill > .65 && o.fill < .9 && o.sat < .35; }) || null;
+  return {box:[Math.max(0,z.X0-pad), Math.max(0,z.Y0-pad), Math.min(W,z.X1+pad), Math.min(H,z.Y1+pad)], coin};
+}
+let cardObj = null, refFound = false;
+$('ownFile').addEventListener('change', async e=>{
+  const f = e.target.files[0]; if (!f) return;
+  const im = new Image(); im.src = URL.createObjectURL(f); await im.decode();
+  photo = im; const W = im.naturalWidth, H = im.naturalHeight;
+  cardObj = findCard();
+  const found = findStone(cardObj), coin = !cardObj && found.coin;
+  sbox = found.box || (()=>{ const s0 = Math.min(W,H)*.15; return [W/2-s0, H/2-s0, W/2+s0, H/2+s0]; })();
+  if (coin){
+    const cy = (coin.Y0+coin.Y1)/2; handles = [[coin.X0, cy], [coin.X1, cy]]; $('ref').value = '24.26';
+  } else if (cardObj){
+    const bw = cardObj.X1-cardObj.X0, bh = cardObj.Y1-cardObj.Y0, cx = (cardObj.X0+cardObj.X1)/2, cy = (cardObj.Y0+cardObj.Y1)/2;
+    handles = bw >= bh ? [[cardObj.X0, cy], [cardObj.X1, cy]] : [[cx, cardObj.Y0], [cx, cardObj.Y1]];
+    $('ref').value = '85.6';
+  } else {
+    const scx = (sbox[0]+sbox[2])/2, cy = Math.min(H*.9, Math.max(H*.1, (sbox[1]+sbox[3])/2));
+    handles = scx < W/2 ? [[W*.45, cy], [W*.92, cy]] : [[W*.08, cy], [W*.55, cy]];
+  }
+  $('markWrap').hidden = false; cutBox();
+  // a card in the photo means they want to measure from it
+  if (cardObj || coin) document.querySelector('.tabs button[data-m=photo]').click(); else { calcOwn(); drawMeasure(); }
+  refFound = !!(cardObj || coin);
+});
+
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+  method = b.dataset.m;
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected', x===b));
+  document.querySelectorAll('.pane').forEach(p=>p.hidden = p.dataset.p !== method);
+  if (method==='screen') drawScreen();
+  calcOwn(); drawMeasure();
+}));
+
+const mCv = $('mCv'), mx = mCv.getContext('2d');
+const refName = ()=> ({'85.6':'CARD, long side','53.98':'CARD, short side','24.26':'QUARTER'})[$('ref').value] || 'CARD';
+function tag(text, x, y, bg, fg, fs){
+  mx.font = `600 ${fs}px "Instrument Sans", sans-serif`; const tw = mx.measureText(text).width, pd = fs*.45;
+  const bx = Math.max(2, Math.min(mCv.width - tw - pd*2 - 2, x - tw/2 - pd)), by = Math.max(2, Math.min(mCv.height - fs*1.6 - 2, y));
+  mx.fillStyle = bg; mx.beginPath(); mx.roundRect(bx, by, tw+pd*2, fs*1.6, fs*.8); mx.fill();
+  mx.fillStyle = fg; mx.textBaseline = 'middle'; mx.fillText(text, bx+pd, by+fs*.8);
+}
+function drawMeasure(){
+  if (!photo) return;
+  const W = Math.min(1000, photo.naturalWidth), k = W/photo.naturalWidth, fs = Math.max(13, W/40);
+  mCv.width = W; mCv.height = Math.round(photo.naturalHeight*k);
+  mx.drawImage(photo,0,0,mCv.width,mCv.height);
+  // the stone
+  const [x0,y0,x1,y1] = sbox.map(v=>v*k);
+  mx.fillStyle = 'rgba(0,0,0,.35)'; mx.beginPath(); mx.rect(0,0,mCv.width,mCv.height); mx.rect(x0,y0,x1-x0,y1-y0); mx.fill('evenodd');
+  mx.strokeStyle = '#F2A097'; mx.lineWidth = Math.max(2, W/250); mx.setLineDash([10,6]); mx.strokeRect(x0,y0,x1-x0,y1-y0); mx.setLineDash([]);
+  [[x0,y0],[x1,y0],[x0,y1],[x1,y1]].forEach(([x,y])=>{ mx.fillStyle='#F2A097'; mx.fillRect(x-fs*.35,y-fs*.35,fs*.7,fs*.7); });
+  const sz = method==='photo' && sized ? ` ${sized.L.toFixed(1)} × ${sized.W.toFixed(1)} mm` : '';
+  tag('STONE' + sz, (x0+x1)/2, y0 - fs*1.9 < 2 ? y1 + fs*.4 : y0 - fs*1.9, '#F2A097', '#2B1F1B', fs);
+  // the card or quarter
+  if (method==='photo'){
+    const [a, c] = handles.map(([x,y])=>[x*k,y*k]);
+    mx.strokeStyle = '#FFFFFF'; mx.lineWidth = Math.max(3, W/200); mx.beginPath(); mx.moveTo(...a); mx.lineTo(...c); mx.stroke();
+    [a,c].forEach(([x,y])=>{ mx.beginPath(); mx.arc(x,y,fs*.7,0,Math.PI*2); mx.fillStyle='#FFFFFF'; mx.fill(); mx.strokeStyle='#2B1F1B'; mx.lineWidth=3; mx.stroke(); });
+    tag(`${refName()} = ${$('ref').value} mm`, (a[0]+c[0])/2, Math.max(a[1],c[1]) + fs*1.1, '#FFFFFF', '#2B1F1B', fs);
+    $('mTip').textContent = 'Orange box: your stone (tap the stone if it’s wrong). White dots: the two ends of the ' + ($('ref').value==='24.26' ? 'quarter' : 'card’s ' + ($('ref').value==='85.6'?'long':'short') + ' side') + (refFound ? ', found for you. Nudge them if they’re off.' : '. Drag them into place.');
+  } else $('mTip').textContent = 'Is the orange box around your stone? If not, tap the stone (or drag a box around it).';
+}
+let mDrag = null;
+const mPt = e=>{ const r = mCv.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*photo.naturalWidth, (e.clientY-r.top)/r.height*photo.naturalHeight]; };
+mCv.addEventListener('pointerdown', e=>{
+  if (!photo) return; const p = mPt(e), r = mCv.getBoundingClientRect(), u = photo.naturalWidth/r.width, hit = 26*u;
+  if (method==='photo'){ const d = handles.map(h=>Math.hypot(h[0]-p[0],h[1]-p[1])), i = d[0]<d[1]?0:1; if (d[i] < hit){ mDrag = {dot:i}; mCv.setPointerCapture(e.pointerId); return; } }
+  const cs = [[0,1],[2,1],[0,3],[2,3]].map(([ix,iy],n)=>({n, d:Math.hypot(sbox[ix]-p[0], sbox[iy]-p[1]), ix, iy})).sort((a,b)=>a.d-b.d)[0];
+  if (cs.d < hit) mDrag = {corner:cs};
+  else if (p[0]>sbox[0] && p[0]<sbox[2] && p[1]>sbox[1] && p[1]<sbox[3]) mDrag = {move:[p[0]-sbox[0], p[1]-sbox[1]]};
+  else mDrag = {draw:p, tap:true};
+  mCv.setPointerCapture(e.pointerId);
+});
+mCv.addEventListener('pointermove', e=>{
+  if (!mDrag) return; const p = mPt(e), W = photo.naturalWidth, H = photo.naturalHeight, cl = (v,m)=>Math.max(0,Math.min(m,v));
+  if (mDrag.dot!==undefined) handles[mDrag.dot] = [cl(p[0],W), cl(p[1],H)];
+  else if (mDrag.corner){ sbox[mDrag.corner.ix] = cl(p[0],W); sbox[mDrag.corner.iy] = cl(p[1],H); }
+  else if (mDrag.move){ const bw=sbox[2]-sbox[0], bh=sbox[3]-sbox[1], nx=cl(p[0]-mDrag.move[0],W-bw), ny=cl(p[1]-mDrag.move[1],H-bh); sbox=[nx,ny,nx+bw,ny+bh]; }
+  else if (mDrag.draw){ const a = mDrag.draw; if (Math.hypot(p[0]-a[0], p[1]-a[1]) < photo.naturalWidth/60 && mDrag.tap) return; mDrag.tap = false; sbox = [Math.min(a[0],p[0]), Math.min(a[1],p[1]), Math.max(a[0],p[0]), Math.max(a[1],p[1])].map((v,i)=>cl(v, i%2?H:W)); }
+  if (mDrag.dot===undefined && sbox[2]-sbox[0] < 4) sbox[2] = sbox[0]+4;
+  if (mDrag.dot===undefined && sbox[3]-sbox[1] < 4) sbox[3] = sbox[1]+4;
+  calcOwn(); drawMeasure();
+});
+mCv.addEventListener('pointerup', ()=>{
+  if (!mDrag) return;
+  if (mDrag.tap){ // a tap: box the object under the finger
+    const b = objectAt(mDrag.draw[0], mDrag.draw[1], cardObj); mDrag = null;
+    if (b){ sbox = b; cutBox(); calcOwn(); drawMeasure(); } return;
+  }
+  const wasBox = mDrag.dot===undefined; mDrag = null;
+  if (sbox[2]<sbox[0]) [sbox[0],sbox[2]]=[sbox[2],sbox[0]]; if (sbox[3]<sbox[1]) [sbox[1],sbox[3]]=[sbox[3],sbox[1]];
+  if (wasBox && sbox[2]-sbox[0] > 6 && sbox[3]-sbox[1] > 6) cutBox();
+  calcOwn(); drawMeasure();
+});
+$('ref').addEventListener('change', ()=>{ calcOwn(); drawMeasure(); });
+
+/* lay it on the screen: find how many screen pixels make a millimeter on this device, then fit a box around the stone */
+const SREF = { card:[53.98,85.6,3.2], quarter:[24.26,24.26,99] };   // upright card: short side across
+// a first guess: phones pack about 6 pixels into a millimeter, computers about 3.8
+let pxmm = matchMedia('(pointer:coarse)').matches ? 6 : 3.78;
+try{ pxmm = +localStorage.getItem('gd-screen-pxmm') || pxmm; }catch(e){}
+$('sCal').value = pxmm;
+function drawScreen(){
+  pxmm = +$('sCal').value;
+  const [w,h,r] = SREF[$('sRef').value];
+  Object.assign($('sRefShape').style, {width:w*pxmm+'px', height:h*pxmm+'px', borderRadius: r>50 ? '50%' : r*pxmm+'px'});
+  Object.assign($('sBox').style, {width:+$('sL').value*pxmm+'px', height:+$('sW').value*pxmm+'px'});
+  $('sCalTxt').textContent = `${pxmm.toFixed(2)} px per mm`;
+}
+const nudge = d=>{ $('sCal').value = Math.min(8.5, Math.max(2.4, +$('sCal').value + d)).toFixed(2); $('sCal').dispatchEvent(new Event('input')); };
+$('sMinus').onclick = ()=>nudge(-.02); $('sPlus').onclick = ()=>nudge(.02);
+['sRef','sCal','sL','sW'].forEach(id=>$(id).addEventListener('input',()=>{ if (id==='sCal'){ try{ localStorage.setItem('gd-screen-pxmm', $('sCal').value); }catch(e){} } drawScreen(); calcOwn(); }));
+['sRef'].forEach(id=>$(id).addEventListener('change',()=>{ drawScreen(); }));
+
+/* estimate from carats: weight = length x width x width x shape factor x density */
+const SHAPE = { round:[1,.00103], oval:[1.35,.00105], cushion:[1.15,.0013], emerald:[1.4,.0013], pear:[1.5,.00095], marquise:[2,.0009], heart:[1,.00095], trillion:[1,.0009], cab:[1.3,.0012] };
+['cCt','cSG','cShape','kL','kW','ownName'].forEach(id=>$(id).addEventListener('input', calcOwn));
+
+let sized = null;
+function calcOwn(){
+  sized = null;
+  if (method==='know'){ const L=+$('kL').value, W=+$('kW').value || L; if (L>0) sized = {L:Math.max(L,W), W:Math.min(L,W)}; }
+  else if (method==='photo' && own && handles){
+    const px = Math.hypot(handles[0][0]-handles[1][0], handles[0][1]-handles[1][1]), ppm = px / +$('ref').value;
+    if (px > 8) sized = {L:own.long/ppm, W:own.short/ppm};
+  }
+  else if (method==='screen'){ sized = {L:Math.max(+$('sL').value,+$('sW').value), W:Math.min(+$('sL').value,+$('sW').value)}; }
+  else if (method==='carat'){
+    const ct = +$('cCt').value, sg = +$('cSG').value, [r0,F] = SHAPE[$('cShape').value];
+    const ratio = own && !['round','heart','trillion'].includes($('cShape').value) ? Math.max(1, own.cv.width/own.cv.height) : r0;
+    if (ct > 0){ const W = Math.cbrt(ct/(ratio*F*sg)); sized = {L:W*ratio, W, ct}; }
+  }
+  const res = $('ownRes');
+  if (!own){ res.textContent = 'Choose a photo of the stone first.'; }
+  else if (!sized){ res.textContent = 'Now add its size.'; }
+  else { res.innerHTML = `<b>${sized.L.toFixed(1)} × ${sized.W.toFixed(1)} mm</b><br>${esc(HOW[method])}${method==='carat'?', so treat it as close, not exact':''}`; }
+  $('ownAdd').disabled = !(own && sized);
+}
+
+/* your stones are kept in this browser */
+const OWN = 'gem-dunbar-own-stones';
+function keepOwn(){ try{ localStorage.setItem(OWN, JSON.stringify(STONES.filter(s=>s.own).map(({n,name,L,W,ct,src,how})=>({n,name,L,W,ct,src,how})))); return true; }catch(e){ return false; } }
+function addOwnStone(o){
+  const s = {n:o.n, id:String(o.n), name:o.name, label:o.name, L:+(+o.L).toFixed(1), W:+(+o.W).toFixed(1), ct:o.ct || '0', price:0, src:o.src, own:true, how:o.how};
+  STONES.unshift(s); return s;
+}
+try{ (JSON.parse(localStorage.getItem(OWN)) || []).forEach(addOwnStone); }catch(e){}
+$('ownAdd').onclick = ()=>{
+  if (!own || !sized) return;
+  const s = addOwnStone({ n:'u'+Date.now().toString(36), name:($('ownName').value.trim() || 'My stone').slice(0,40), L:sized.L, W:sized.W, ct: sized.ct ? String(sized.ct) : '0', src: (u=>u.startsWith('data:image/webp') ? u : own.cv.toDataURL('image/png'))(own.cv.toDataURL('image/webp', .92)), how: HOW[method] });
+  const kept = keepOwn();
+  filter = 'mine'; document.querySelectorAll('.gd-studio .filters button').forEach(x=>x.setAttribute('aria-pressed', x.dataset.f==='mine')); drawList();
+  add(s); closeDlg();
+  if (!kept) $('sumDetail').textContent = 'Added. This browser is full, so it won’t be kept after you leave.';
+  own = null; photo = null; handles = null; sbox = null; poly = null; autoPoly = null; eView = null; eSel = -1; $('markWrap').hidden = true; $('editWrap').hidden = true; $('ownFile').value = ''; $('ownCv').getContext('2d').clearRect(0,0,240,180); $('ownMsg').textContent = 'A top-down photo works best.'; calcOwn();
+};
+
+drawList(); fillSaved();
+start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
+})();

@@ -1,0 +1,415 @@
+{%- comment -%}
+  The Studio app. Shows only on its own page (a page template with a suffix, or the page with handle 'design').
+  Stone data comes from the drop and Tray collections in theme settings; the app's script is assets/studio-app.js.
+{%- endcomment -%}
+{%- if template.suffix != blank or page.handle == 'design' -%}
+<div class="gd-studio" id="app">
+<style>
+.gd-studio{color-scheme:light;--bg:light-dark(#F6EFE4,#1F1714);--ink:light-dark(#2B1F1B,#F6EDE4);--sub:light-dark(#5A3A2E,#D9C6B8);--amber:#F2A097;--rust:light-dark(#A03E0D,#F0A27A);--line:light-dark(#E8D6C6,#4A3A33);--card:light-dark(#FFFFFF,#2A201C);background:var(--bg);color:var(--ink);font:16px/1.5 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
+.gd-studio *{box-sizing:border-box;min-width:0}
+.gd-studio [hidden]{display:none!important}
+.gd-studio h1,.gd-studio h2{font-family:Gloock,Georgia,serif;font-weight:400;margin:0;line-height:1.08}
+.gd-studio button,.gd-studio select,.gd-studio input{font:inherit;color:inherit}
+.gd-studio :focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.gd-studio *,.gd-studio *::before,.gd-studio *::after{animation:none!important;transition:none!important}}
+.gd-studio .top{background:linear-gradient(180deg,#F2A097 0%,#F2A097 55%,#F5B39C 75%,#F7C8B0 88%,var(--bg) 100%);color:#2B1F1B;padding:14px max(16px,calc(50% - 620px)) 36px}
+.gd-studio .top h2{font-size:clamp(32px,4vw,46px);margin-top:6px}
+.gd-studio .top p{margin:4px 0 0;color:#4A1D14;font-size:15px;max-width:600px}
+.gd-studio .gd-main{max-width:1240px;margin:0 auto;padding:16px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"board lib" "ctrls lib";gap:0 20px;align-items:start}
+.gd-studio .boardArea{grid-area:board}.gd-studio .ctrls{grid-area:ctrls}.gd-studio .lib{grid-area:lib}
+@media (max-width:860px){.gd-studio .gd-main{grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "lib" "ctrls";gap:12px}}
+.gd-studio .tool:disabled{display:none}
+.gd-studio .bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.gd-studio .det{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.gd-studio .det[hidden],.gd-studio .chk[hidden],.gd-studio .linkBtn[hidden]{display:none}
+.gd-studio .detHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.gd-studio .detOpts{display:flex;flex-wrap:wrap;gap:8px}.gd-studio .detOpts[hidden]{display:none}
+.gd-studio .seg.sm label{min-height:36px;padding:0 12px;font-size:13px}
+.gd-studio .pCount{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--bg);overflow:hidden}
+.gd-studio .pCount button{width:40px;min-height:36px;border:0;background:none;color:var(--ink);font-size:20px;cursor:pointer}
+.gd-studio .pCount button:disabled{opacity:.35;cursor:default}
+.gd-studio .pCount span{min-width:84px;text-align:center;font-size:13px;font-weight:600}
+.gd-studio .pill{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:13px;font-weight:500;cursor:pointer}
+.gd-studio .pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.gd-studio .pEditRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.gd-studio .pEditRow[hidden]{display:none}
+.gd-studio .pill[hidden]{display:none}
+.gd-studio .ph{cursor:grab;fill:transparent}
+.gd-studio .detMM{margin:0;font-size:13px;color:var(--sub)}
+.gd-studio .linkBtn{border:0;background:none;color:var(--rust);font-size:14px;text-decoration:underline;cursor:pointer;min-height:36px;padding:0 4px}
+.gd-studio .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px}
+.gd-studio .seg input{position:absolute;opacity:0;pointer-events:none}
+.gd-studio .seg label{min-height:40px;padding:0 14px;display:grid;place-items:center;border-radius:999px;cursor:pointer;font-weight:500;font-size:14px;white-space:nowrap}
+.gd-studio .seg input:checked+label{background:var(--ink);color:var(--bg)}
+.gd-studio .seg input:focus-visible+label{outline:2px solid var(--rust)}
+.gd-studio .setSeg{grid-auto-columns:auto;max-width:100%;box-sizing:border-box}
+@media (max-width:560px){ .gd-studio .setSeg{display:grid;width:100%} .gd-studio .seg.setSeg label{padding:0 6px;font-size:13.5px} }
+.gd-studio .board{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:#2E2420;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
+@media (max-width:600px){.gd-studio .board{aspect-ratio:1/1}}
+.gd-studio .board svg{display:block;width:100%;height:100%}
+.gd-studio .st{cursor:grab}
+.gd-studio .st.sel .ring{stroke:#F2A097}
+.gd-studio .ring{fill:none;stroke:transparent;stroke-dasharray:1.2 .8}
+.gd-studio .hint{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:rgba(246,237,228,.8);font-size:16px;text-align:center;padding:24px}
+.gd-studio .tools{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 20px)}
+.gd-studio .tool{min-height:40px;min-width:40px;padding:0 12px;border:0;border-radius:999px;background:rgba(31,23,20,.75);color:#F6EDE4;font-size:14px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;backdrop-filter:blur(6px)}
+.gd-studio .tool:disabled{opacity:.45;cursor:default}
+.gd-studio .fs{position:absolute;left:10px;bottom:10px}
+.gd-studio .board{cursor:grab}
+.gd-studio.fullMode .board{position:fixed;inset:0 360px 0 0;z-index:40;border-radius:0;aspect-ratio:auto}
+.gd-studio.fullMode .lib{position:fixed;top:0;right:0;bottom:0;width:360px;z-index:41;border-radius:0;overflow:auto}
+.gd-studio.fullMode .list{max-height:none}
+.gd-studio.fullMode .bar{position:fixed;left:12px;top:12px;z-index:42;max-width:calc(100% - 400px);background:rgba(253,247,240,.92);padding:6px;border-radius:24px;backdrop-filter:blur(6px)}
+.gd-studio.fullMode .fs{left:auto;bottom:12px;right:12px}
+.gd-studio .fs{white-space:nowrap}
+.gd-studio .fsStyle{display:none}
+.gd-studio.fullMode .fsStyle{display:inline-flex;position:absolute;bottom:12px;right:200px;white-space:nowrap}
+.gd-studio.fullMode .fsStyle svg{flex:none;width:18px!important;height:18px!important;position:static!important}
+.gd-studio .fsPanel{position:absolute;left:12px;bottom:62px;z-index:3;width:min(430px,calc(100% - 24px));max-height:calc(100% - 140px);overflow:auto;display:grid;gap:10px;padding:12px;border-radius:20px;background:light-dark(rgba(253,247,240,.95),rgba(31,23,20,.95));backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.gd-studio .fsPanel .row2{flex-wrap:wrap}
+.gd-studio .fsPanel .seg label{padding:0 10px}
+@media (max-width:860px){ .gd-studio.fullMode .fsStyle{right:12px;bottom:auto;top:76px} .gd-studio .fsPanel{top:126px;bottom:auto;max-height:calc(100% - 240px)} }
+.gd-studio.fullMode .scaleTag{bottom:62px}
+.gd-studio.fullMode .tools{top:auto;bottom:12px;left:12px}
+@media (min-width:861px) and (max-width:1180px){ .gd-studio.fullMode .tools{bottom:62px} .gd-studio .fsPanel{bottom:112px;max-height:calc(100% - 190px)} }
+@media (max-width:860px){ .gd-studio.fullMode .scaleTag{bottom:110px} .gd-studio.fullMode .board{inset:0 0 190px 0} .gd-studio.fullMode .lib{top:auto;left:0;width:auto;height:190px;padding:8px 10px} .gd-studio.fullMode .lib input[type=search],.gd-studio.fullMode .lib .addOwn{display:none} .gd-studio.fullMode .bar{max-width:calc(100% - 24px);right:12px;flex-wrap:nowrap;overflow-x:auto;border-radius:16px} .gd-studio.fullMode .bar > *{flex:none} }
+.gd-studio .scaleTag{position:absolute;right:12px;bottom:12px;color:#F6EDE4;font-size:13px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
+.gd-studio .scaleTag i{display:block;height:4px;border:1.5px solid currentColor;border-top:0}
+.gd-studio .scaleTag.dark{color:#2B1F1B;background:none;text-shadow:0 1px 2px rgba(255,255,255,.6)}
+.gd-studio .sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline;margin-top:12px;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.gd-studio .sum b{font-family:Gloock,Georgia,serif;font-weight:400;font-size:24px}
+.gd-studio .sum span{color:var(--sub);font-size:14px}
+.gd-studio .row2{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-top:12px}
+.gd-studio .row2 label.z{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--sub);flex:1 1 240px}
+.gd-studio .row2 input[type=range]{flex:1;accent-color:#A03E0D;min-height:40px}
+.gd-studio .skinR{flex:1 1 220px;-webkit-appearance:none;appearance:none;height:14px;border-radius:999px;background:var(--skinTrack);margin:15px 0;cursor:pointer}
+.gd-studio .skinR::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:var(--skinNow);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.gd-studio .skinR::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--skinNow);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.gd-studio .skinSw{width:30px;height:30px;border-radius:50%;background:var(--skinNow);border:2px solid var(--line);flex:none}
+.gd-studio .tones{display:flex;flex-wrap:wrap;gap:6px}
+.gd-studio .tones button{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.gd-studio .tones button[aria-checked=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
+.gd-studio .chk{display:inline-flex;align-items:center;gap:8px;font-size:14px;min-height:40px;cursor:pointer}
+.gd-studio .chk input{width:18px;height:18px;accent-color:#A03E0D}
+.gd-studio .btn.solid{background:#F2A097;color:#2B1F1B;border:1px solid #2B1F1B}
+.gd-studio .shLab{display:grid;gap:6px;font-size:14px;font-weight:600}
+.gd-studio .shRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gd-studio .shRow input{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font-size:14px}
+.gd-studio #shSpec{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 12px;font:13px/1.5 'IBM Plex Mono',ui-monospace,Menlo,monospace;resize:vertical}
+.gd-studio .shNote{margin:0;font-size:13px;color:var(--sub);font-weight:400}
+.gd-studio .btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;font-weight:600;font-size:14px}
+.gd-studio .btn.dark{background:#F2A097;color:#2B1F1B;border:1px solid #2B1F1B}
+.gd-studio .lib{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;position:sticky;top:12px}
+@media (max-width:860px){.gd-studio .lib{position:static;padding:10px 12px}.gd-studio .lib h2{display:none}.gd-studio .lib .note{display:none}}
+.gd-studio .lib h2{font-size:24px;margin-bottom:8px}
+.gd-studio .lib input[type=search]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:999px;background:var(--bg);padding:0 16px;font-size:16px}
+.gd-studio .filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;padding:0;border:0;justify-content:flex-start;align-items:stretch}
+.gd-studio .filters button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:13px;cursor:pointer}
+.gd-studio .filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.gd-studio .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(70vh,760px);overflow:auto;padding:2px}
+@media (max-width:860px){.gd-studio .list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;max-height:none}.gd-studio .cell{flex:0 0 128px;scroll-snap-align:start}}
+.gd-studio .cell{position:relative;display:grid}
+.gd-studio .del{position:absolute;top:4px;right:4px;min-width:28px;height:28px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.gd-studio .del::after{content:"";position:absolute;inset:-8px}
+.gd-studio .del.sure{background:#A03E0D;border-color:#A03E0D;color:#fff;font-size:12px;font-weight:600}
+.gd-studio .item{border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:8px;display:grid;gap:2px;justify-items:center;text-align:center;cursor:pointer;font-size:12px;color:var(--sub);touch-action:pan-x pan-y}
+.gd-studio .item img{width:64px;height:48px;object-fit:contain;pointer-events:none}
+.gd-studio .item strong{font-weight:600;font-size:13px;color:var(--ink);line-height:1.25}
+.gd-studio .item em{font-style:normal;color:var(--rust)}
+.gd-studio .note{font-size:12px;line-height:1.5;color:var(--sub);margin:8px 0 0}
+.gd-studio .addOwn{width:100%;min-height:44px;margin:0 0 10px;border-radius:999px;border:1px dashed var(--rust);background:transparent;color:var(--rust);font-weight:600;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.gd-studio .ghost{position:fixed;pointer-events:none;z-index:50;width:72px;height:54px;object-fit:contain;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.gd-studio .dlg{position:fixed;inset:0;z-index:60;background:rgba(31,23,20,.55);display:grid;place-items:center;padding:12px}
+.gd-studio .dlgBox{width:min(560px,100%);max-height:calc(100vh - 24px);overflow:auto;background:var(--bg);border-radius:22px;padding:18px;display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.gd-studio .dlgHead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.gd-studio .dlgHead h2{font-size:26px}
+.gd-studio .x{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:20px;line-height:1}
+.gd-studio .pick{display:flex;align-items:center;gap:14px}
+.gd-studio .pick canvas{width:120px;height:90px;object-fit:contain;border-radius:12px;background:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 0 0/12px 12px;flex:none}
+.gd-studio .tabs{display:flex;flex-wrap:wrap;gap:6px}
+.gd-studio .tabs button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;cursor:pointer}
+.gd-studio .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.gd-studio .pane{display:grid;gap:10px}
+.gd-studio .pane .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gd-studio .pane label{font-size:14px;color:var(--sub);display:grid;gap:4px}
+.gd-studio .pane input,.gd-studio .pane select{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:16px;width:100%}
+.gd-studio .pane p{margin:0;font-size:14px;color:var(--sub)}
+.gd-studio .measure{position:relative;border-radius:14px;overflow:hidden;background:#2B1F1B;touch-action:none}
+.gd-studio .measure canvas{display:block;width:100%;height:auto}
+.gd-studio #eCv{width:auto;max-width:100%;max-height:min(55vh,440px);margin:0 auto;touch-action:none}
+.gd-studio #editWrap .measure{display:grid;place-items:center}
+.gd-studio .screenRule{position:relative;min-height:120px;padding:16px 0;border-radius:14px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;overflow:visible}
+.gd-studio .calRow2{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gd-studio .calRow2 .btn{min-width:52px;font-size:20px}
+.gd-studio .screenRule div{border:2px dashed #A03E0D;border-radius:6px;box-sizing:border-box}
+.gd-studio .result{padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.gd-studio .result b{font-family:Gloock,Georgia,serif;font-weight:400;font-size:22px}
+.gd-studio .dlgFoot{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+</style>
+<div class="top">
+  <h2 id="gdStudioTitle">Arrange your stones</h2>
+  <p>Lay stones out together on a tray, ring, necklace or earrings, all at true size. Drag them, turn them, and see the total.</p>
+</div>
+<div class="gd-main">
+<section class="boardArea" aria-label="Your layout">
+  <div class="bar">
+    <div class="seg setSeg" role="radiogroup" aria-label="Setting">
+      <input type="radio" name="set" id="s-tray" value="tray" checked><label for="s-tray">Tray</label>
+      <input type="radio" name="set" id="s-ring" value="ring"><label for="s-ring">Ring</label>
+      <input type="radio" name="set" id="s-neck" value="neck"><label for="s-neck">Necklace</label>
+      <input type="radio" name="set" id="s-wrist" value="wrist"><label for="s-wrist">Bracelet</label>
+      <input type="radio" name="set" id="s-ear" value="ear"><label for="s-ear">Earrings</label>
+    </div>
+    <label id="ringBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Ring size (US)
+      <select id="ringSize" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"></select></label>
+    <label id="fingerBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Finger
+      <select id="fingerSel" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><option value="index">Index (pointer)</option><option value="middle">Middle</option><option value="ring" selected>Ring</option><option value="pinky">Pinky</option></select></label>
+    <label id="chainBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Chain
+      <select id="chainStyle" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px">
+        <option value="cable" selected>Cable</option><option value="box">Box</option><option value="rope">Rope</option><option value="snake">Snake</option><option value="figaro">Figaro</option><option value="paperclip">Paperclip</option>
+      </select></label>
+    <label id="lenBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Length
+      <select id="neckLen" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px">
+        <option value="14">14", choker</option><option value="16">16", collarbone</option><option value="18" selected>18", most popular</option><option value="20">20"</option><option value="22">22"</option><option value="24">24", chest</option>
+      </select></label>
+    <label id="wristBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Wrist
+      <select id="wristSize" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><option value="5.5">5.5"</option><option value="5.75">5.75"</option><option value="6">6"</option><option value="6.25" selected>6.25"</option><option value="6.5">6.5"</option><option value="6.75">6.75"</option><option value="7">7"</option><option value="7.25">7.25"</option><option value="7.5">7.5"</option><option value="8">8"</option></select></label>
+    <label id="braceBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Bracelet
+      <select id="braceLen" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><option value="6">6"</option><option value="6.5">6.5"</option><option value="7" selected>7", most common</option><option value="7.5">7.5"</option><option value="8">8"</option><option value="8.5">8.5"</option><option value="9">9"</option></select></label>
+    <span id="fitNote" hidden style="font-size:13px;color:var(--rust);font-weight:600"></span>
+    <label id="chainWBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Thickness
+      <select id="chainW" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px">
+        <option value="1">1 mm, dainty</option><option value="1.5" selected>1.5 mm, everyday</option><option value="2">2 mm</option><option value="3">3 mm, medium</option><option value="4">4 mm, bold</option><option value="5">5 mm, statement</option>
+      </select></label>
+    <label id="bandBox" hidden style="display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--sub)">Band
+      <select id="bandW" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px">
+        <option value="1.5">Thin, 1.5 mm</option><option value="2" selected>Classic, 2 mm</option><option value="3">Wide, 3 mm</option><option value="5">Bold, 5 mm</option>
+      </select></label>
+  </div>
+  <div class="board" id="board">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="Your stones laid out at true size">
+      <defs>
+        <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0.35" stdDeviation="0.45" flood-color="#000" flood-opacity=".55"/></filter>
+        <filter id="velvet" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.18  0 0 0 0 0.13  0 0 0 0 0.12  0 0 0 .35 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+        <linearGradient id="metalL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--m1)"/><stop offset=".3" stop-color="var(--m3)"/><stop offset=".55" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></linearGradient>
+        <radialGradient id="bead" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="var(--m3)"/><stop offset=".4" stop-color="var(--m1)"/><stop offset=".8" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></radialGradient>
+        <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--m0)"/><stop offset=".35" stop-color="var(--m1)"/><stop offset=".6" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></linearGradient>
+        <radialGradient id="skin" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="var(--s0)"/><stop offset="1" stop-color="var(--s1)"/></radialGradient>
+      </defs>
+      <g id="back"></g>
+      <g id="grid" opacity=".18"></g>
+      <g id="stones"></g>
+    </svg>
+    <div class="hint" id="hint">Tap or drag a stone from the list to place it</div>
+    <div class="tools" id="tools">
+      <button class="tool" id="tRotL" type="button" aria-label="Turn left" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="tool" id="tRotR" type="button" aria-label="Turn right" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      <button class="tool" id="tDup" type="button" disabled>Copy</button>
+      <button class="tool" id="tFront" type="button" disabled>To front</button>
+      <button class="tool" id="tDel" type="button" disabled>Remove</button>
+      <button class="tool" id="tUndo" type="button" disabled>Undo</button>
+    </div>
+    <button class="tool fsStyle" id="fsStyle" type="button" aria-expanded="false" aria-controls="fsPanel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Metal &amp; setting</button>
+    <div class="fsPanel" id="fsPanel" role="region" aria-label="Metal, setting and skin tone" hidden></div>
+    <button class="tool fs" id="fsBtn" type="button" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen</button>
+    <div class="scaleTag" id="scaleTag" aria-hidden="true"><i id="scaleBar"></i><span id="scaleTxt">10 mm</span></div>
+  </div>
+</section>
+<section class="ctrls" aria-label="Metal, setting and totals">
+  <div class="row2" id="metalRow">
+    <div class="seg" role="radiogroup" aria-label="Metal">
+      <input type="radio" name="metal" id="mt-y" value="yellow" checked><label for="mt-y">Yellow gold</label>
+      <input type="radio" name="metal" id="mt-w" value="white"><label for="mt-w">White gold</label>
+      <input type="radio" name="metal" id="mt-r" value="rose"><label for="mt-r">Rose gold</label>
+      <input type="radio" name="metal" id="mt-s" value="silver"><label for="mt-s">Silver</label>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="How each stone is held">
+      <input type="radio" name="hold" id="h-loose" value="loose"><label for="h-loose">Loose</label>
+      <input type="radio" name="hold" id="h-prong" value="prong" checked><label for="h-prong">Prongs</label>
+      <input type="radio" name="hold" id="h-bezel" value="bezel"><label for="h-bezel">Bezel</label>
+    </div>
+  </div>
+  <div class="det" id="detRow">
+    <div class="detHead"><b id="detFor">All stones</b><label class="chk" id="detOnly" hidden><input type="checkbox" id="onlySel"> Just this stone</label><button type="button" class="linkBtn" id="detMatch" hidden>Match the others</button></div>
+    <div class="detOpts" id="detP"><div class="pCount" role="group" aria-label="Number of prongs"><button type="button" id="pMinus" aria-label="One less prong">−</button><span id="pCountT" aria-live="polite">Auto</span><button type="button" id="pPlus" aria-label="One more prong">+</button></div><button type="button" class="pill" id="pAuto">Auto</button><div class="seg sm" role="radiogroup" aria-label="Prong weight"><input type="radio" name="pw" id="pw-fine" value="fine"><label for="pw-fine">Fine</label><input type="radio" name="pw" id="pw-std" value="std"><label for="pw-std">Standard</label><input type="radio" name="pw" id="pw-heavy" value="heavy"><label for="pw-heavy">Heavy</label></div><div class="seg sm" role="radiogroup" aria-label="Prong tips"><input type="radio" name="pt" id="pt-round" value="round"><label for="pt-round">Round</label><input type="radio" name="pt" id="pt-claw" value="claw"><label for="pt-claw">Claw</label></div></div>
+    <div class="detOpts" id="detB" hidden><div class="seg sm" role="radiogroup" aria-label="Rim weight"><input type="radio" name="bw" id="bw-thin" value="thin"><label for="bw-thin">Thin</label><input type="radio" name="bw" id="bw-std" value="std"><label for="bw-std">Standard</label><input type="radio" name="bw" id="bw-bold" value="bold"><label for="bw-bold">Bold</label></div><div class="seg sm" role="radiogroup" aria-label="Bezel style"><input type="radio" name="bh" id="bh-full" value="full"><label for="bh-full">Full</label><input type="radio" name="bh" id="bh-half" value="half"><label for="bh-half">Half</label></div></div>
+    <div class="pEditRow" id="pEditRow" hidden><button type="button" class="pill" id="pEdit" aria-pressed="false">Move prongs</button><button type="button" class="pill" id="pDel" hidden>Remove this prong</button><span class="detMM" id="pHint"></span></div>
+    <p class="detMM" id="detMM"></p>
+  </div>
+  <div class="row2" id="skinRow" hidden>
+    <span style="font-size:14px;color:var(--sub)" id="skinLbl">Skin tone</span>
+    <input type="range" id="skinR" min="0" max="900" step="1" value="700" aria-labelledby="skinLbl" class="skinR">
+    <span id="skinSw" class="skinSw" aria-hidden="true"></span>
+  </div>
+  <div class="row2">
+    <label class="z" for="zoom">Zoom <input type="range" id="zoom" min="20" max="600" step="1" value="80"></label>
+    <label class="chk" for="snap"><input type="checkbox" id="snap" checked> Snap to grid</label>
+    <label class="chk" for="showGrid"><input type="checkbox" id="showGrid" checked> Show grid</label>
+  </div>
+  <div class="sum" aria-live="polite"><div><b id="sumCount">No stones yet</b><br><span id="sumDetail">Pick stones from the list</span></div><b id="sumPrice"></b></div>
+  <div class="row2">
+    <button class="btn dark" id="saveImg" type="button">Save picture</button>
+    <button class="btn" id="saveLay" type="button">Save layout</button>
+    <select id="loadLay" aria-label="Open a saved layout" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 14px;max-width:220px"><option value="">Open a saved layout</option></select>
+    <button class="btn" id="clear" type="button">Clear</button>
+    <button class="btn solid" id="shareBtn" type="button">Share design</button>
+    <button class="btn" id="tryBtn" type="button">Try it on</button>
+  </div>
+</section>
+<aside class="lib" aria-label="Stones">
+  <h2>Stones</h2>
+  <input type="search" id="q" placeholder="Search: sapphire, pink, green…" aria-label="Search stones">
+  <div class="filters" role="group" aria-label="Show">
+    <button type="button" data-f="all" aria-pressed="true">All</button>
+    <button type="button" data-f="drop" aria-pressed="false">The Drop</button>
+    <button type="button" data-f="tray" aria-pressed="false">The Tray</button>
+    <button type="button" data-f="mine" aria-pressed="false">My Stones</button>
+  </div>
+  <button type="button" class="addOwn" id="addOwn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add your own stone</button>
+  <div class="list" id="list"></div>
+  <p class="note">The Drop is this month’s stones. The Tray holds stones left from earlier drops. Sizes marked “about” are estimates until each stone is measured.</p>
+</aside>
+</div>
+<div class="dlg" id="shDlg" hidden role="dialog" aria-modal="true" aria-labelledby="shT">
+  <div class="dlgBox">
+    <div class="dlgHead"><h2 id="shT">Share this design</h2><button class="x" id="shX" type="button" aria-label="Close">×</button></div>
+    <label class="shLab">Link to this exact layout
+      <div class="shRow"><input id="shLink" readonly><button class="btn solid" id="shCopyL" type="button">Copy link</button></div></label>
+    <p class="shNote" id="shOwn" hidden>Stones you added yourself aren’t in the link (their photos stay on this device). They’re listed in the spec below.</p>
+    <label class="shLab">Spec for a jeweler
+      <textarea id="shSpec" readonly rows="10"></textarea></label>
+    <div class="shRow"><button class="btn" id="shCopyS" type="button">Copy spec</button><span class="shNote" id="shMsg" aria-live="polite"></span></div>
+  </div>
+</div>
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="dlgBox">
+    <div class="dlgHead"><h2 id="dlgT">Add your own stone</h2><button class="x" id="dlgX" type="button" aria-label="Close">×</button></div>
+    <div class="pick">
+      <canvas id="ownCv" width="240" height="180" aria-label="Your stone, cut out"></canvas>
+      <div style="display:grid;gap:6px">
+        <label class="btn" for="ownFile" style="display:inline-flex;align-items:center;justify-content:center">Choose a photo</label>
+        <input type="file" id="ownFile" accept="image/*" hidden>
+        <span class="note" id="ownMsg" style="margin:0">A top-down photo works best.</span>
+      </div>
+    </div>
+    <div id="markWrap" hidden style="display:grid;gap:6px">
+      <p id="mTip" style="margin:0;font-size:15px;font-weight:600"></p>
+      <div class="measure" id="measure"><canvas id="mCv"></canvas></div>
+    </div>
+    <div id="editWrap" hidden style="display:grid;gap:8px">
+      <p style="margin:0;font-size:15px;font-weight:600">Check the outline</p>
+      <p class="note" style="margin:0">Drag the dots onto the stone’s edge. Tap a <b>+</b> to add a dot where the edge needs one. Everything outside the line is left out.</p>
+      <div class="measure"><canvas id="eCv" aria-label="The stone’s outline, with dots you can move"></canvas></div>
+      <div class="calRow2"><button type="button" class="btn" id="eDel" disabled>Remove dot</button><button type="button" class="btn" id="eReset">Reset outline</button></div>
+    </div>
+    <label style="font-size:14px;color:var(--sub);display:grid;gap:4px">Name<input id="ownName" type="text" value="My stone" style="min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px;font-size:16px"></label>
+    <div>
+      <span style="font-size:14px;font-weight:600">How big is it?</span>
+      <div class="tabs" role="tablist" aria-label="How to size it" style="margin-top:6px">
+        <button type="button" role="tab" data-m="know" aria-selected="true">I know the size</button>
+        <button type="button" role="tab" data-m="photo" aria-selected="false">Measure from the photo</button>
+        <button type="button" role="tab" data-m="screen" aria-selected="false">Lay it on my screen</button>
+        <button type="button" role="tab" data-m="carat" aria-selected="false">Estimate from carats</button>
+      </div>
+    </div>
+
+    <div class="pane" data-p="know">
+      <div class="two"><label>Length (mm)<input id="kL" type="number" inputmode="decimal" min="1" max="60" step="0.1" placeholder="8"></label><label>Width (mm)<input id="kW" type="number" inputmode="decimal" min="1" max="60" step="0.1" placeholder="6"></label></div>
+      <p>From a listing, a lab report, or calipers. For a round stone, use the same number twice.</p>
+    </div>
+
+    <div class="pane" data-p="photo" hidden>
+      <p>Take the photo from straight above, with a bank card or a US quarter lying flat right beside the stone. On the photo above, drag the two white dots to the two ends of the card’s long side (or across the quarter).</p>
+      <label>What's beside the stone?<select id="ref">
+        <option value="85.6">Bank or ID card, long side</option>
+        <option value="53.98">Bank or ID card, short side</option>
+        <option value="24.26">US quarter, across</option>
+      </select></label>
+    </div>
+
+    <div class="pane" data-p="screen" hidden>
+      <p><b>Step 1, match your screen.</b> Hold a bank card <b>upright</b> (long side up and down) flat against the screen over the dashed outline, and slide or tap − and + until the outline lines up with the card’s edges. You only do this once on each device.</p>
+      <div class="two">
+        <label>I'm holding<select id="sRef"><option value="card">Bank card, upright</option><option value="quarter">US quarter</option></select></label>
+        <label>Outline size<input id="sCal" type="range" min="2.4" max="8.5" step="0.01" value="3.78" style="min-height:46px;padding:0;border:0;background:transparent;accent-color:#A03E0D"></label>
+      </div>
+      <div class="calRow2"><button type="button" class="btn" id="sMinus" aria-label="Smaller">−</button><span class="note" id="sCalTxt" style="margin:0"></span><button type="button" class="btn" id="sPlus" aria-label="Bigger">+</button></div>
+      <div class="screenRule" id="sRefBox"><div id="sRefShape"></div></div>
+      <p><b>Step 2, measure the stone.</b> Lay the stone on the box below and slide until the box just fits around it.</p>
+      <div class="two">
+        <label>Stone length <input id="sL" type="range" min="2" max="40" step="0.1" value="10" style="min-height:46px;padding:0;border:0;background:transparent;accent-color:#A03E0D"></label>
+        <label>Stone width <input id="sW" type="range" min="2" max="40" step="0.1" value="8" style="min-height:46px;padding:0;border:0;background:transparent;accent-color:#A03E0D"></label>
+      </div>
+      <div class="screenRule"><div id="sBox"></div></div>
+    </div>
+
+    <div class="pane" data-p="carat" hidden>
+      <div class="two">
+        <label>Carats<input id="cCt" type="number" inputmode="decimal" min="0.05" max="200" step="0.01" placeholder="2.5"></label>
+        <label>Stone<select id="cSG">
+          <option value="2.65">Quartz, amethyst, citrine</option><option value="2.72">Beryl, emerald, aquamarine, morganite</option>
+          <option value="3.06">Tourmaline</option><option value="3.18">Kunzite</option><option value="3.34">Peridot</option>
+          <option value="3.35">Tanzanite</option><option value="3.53">Topaz</option><option value="3.52">Diamond</option>
+          <option value="3.6">Spinel, tsavorite</option><option value="3.72">Chrysoberyl, alexandrite</option>
+          <option value="3.9">Garnet</option><option value="4.0">Sapphire, ruby</option><option value="4.6">Zircon</option>
+          <option value="2.1">Opal</option><option value="2.6">Moonstone, sunstone</option>
+        </select></label>
+      </div>
+      <label>Shape<select id="cShape">
+        <option value="round">Round</option><option value="oval">Oval</option><option value="cushion">Cushion</option>
+        <option value="emerald">Emerald or rectangle</option><option value="pear">Pear</option><option value="marquise">Marquise</option>
+        <option value="heart">Heart</option><option value="trillion">Trillion</option><option value="cab">Cabochon</option>
+      </select></label>
+      <p>Uses the stone's density and a typical cut depth, so it's close, not exact. Deep or shallow cuts can be off by about 10%.</p>
+    </div>
+
+    <div class="result" aria-live="polite" id="ownRes">Choose a photo and a size to add it.</div>
+    <div class="dlgFoot"><button class="btn" id="dlgCancel" type="button">Cancel</button><button class="btn dark" id="ownAdd" type="button" disabled>Add to my stones</button></div>
+  </div>
+</div>
+</div>
+{%- comment -%}
+  Stones for the app, from the drop and The Tray collections (theme settings). Either may be blank.
+  A product in both collections is listed once, as a drop stone. Up to 50 products are read from each collection.
+{%- endcomment -%}
+{%- assign gd_seen = ',' -%}
+{%- assign gd_first = true -%}
+<script type="application/json" id="gd-studio-data">[
+{%- for gd_pass in (1..2) -%}
+  {%- if gd_pass == 1 -%}
+    {%- assign gd_col = settings.drop_collection -%}
+    {%- assign gd_from = 'drop' -%}
+  {%- else -%}
+    {%- assign gd_col = settings.tray_collection -%}
+    {%- assign gd_from = 'tray' -%}
+  {%- endif -%}
+  {%- if gd_col != blank -%}
+    {%- for gd_p in gd_col.products -%}
+      {%- assign gd_key = ',' | append: gd_p.id | append: ',' -%}
+      {%- unless gd_seen contains gd_key -%}
+        {%- assign gd_seen = gd_seen | append: gd_p.id | append: ',' -%}
+        {%- assign gd_m = gd_p.metafields.custom -%}
+        {%- assign gd_count = gd_m.stone_count.value | default: 1 -%}
+        {%- assign gd_img = '' -%}
+        {%- assign gd_aspect = 1 -%}
+        {%- if gd_p.featured_image -%}
+          {%- assign gd_img = gd_p.featured_image | image_url: width: 600 -%}
+          {%- assign gd_aspect = gd_p.featured_image.aspect_ratio | default: 1 -%}
+        {%- endif -%}
+        {%- unless gd_first -%},{%- endunless -%}
+        {%- assign gd_first = false -%}
+        {"pid":{{ gd_p.id | json }},"from":{{ gd_from | json }},"number":{{ gd_m.stone_number.value | json }},"title":{{ gd_p.title | json }},"url":{{ gd_p.url | json }},"price":{{ gd_p.price | money_without_currency | json }},"cents":{{ gd_p.price | json }},"available":{{ gd_p.available | json }},"image":{{ gd_img | json }},"aspect":{{ gd_aspect | json }},"carat":{{ gd_m.carat.value | json }},"size_mm":{{ gd_m.size_mm.value | json }},"shape":{{ gd_m.shape_cut.value | json }},"kind":{{ gd_p.type | json }},"stone_count":{{ gd_count | json }}}
+      {%- endunless -%}
+    {%- endfor -%}
+  {%- endif -%}
+{%- endfor -%}
+]</script>
+{%- assign gd_try = routes.root_url | append: '/pages/try-it-on' | replace: '//', '/' -%}
+<script type="application/json" id="gd-studio-config">{"tryUrl":{{ gd_try | json }}}</script>
+<script src="{{ 'studio-app.js' | asset_url }}" defer></script>
+{%- endif -%}
+{% schema %}
+{
+  "name": "Studio app",
+  "settings": []
+}
+{% endschema %}

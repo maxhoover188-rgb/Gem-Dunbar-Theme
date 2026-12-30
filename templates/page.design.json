@@ -1,4 +1,7 @@
 {
-  "sections": { "main": { "type": "page-design", "settings": { "tool": "studio" } } },
-  "order": ["main"]
+  "sections": {
+    "main": { "type": "page-design", "settings": { "tool": "studio" } },
+    "studio_app": { "type": "studio-app", "settings": {} }
+  },
+  "order": ["main", "studio_app"]
 }

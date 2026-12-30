@@ -31,7 +31,7 @@
       {%- if tool_url != blank -%}
         <a class="btn" href="{{ tool_url }}">{% if is_try %}Open Try it on{% else %}Open The Studio{% endif %}</a>
       {%- else -%}
-        <button class="btn" type="button" disabled>Coming soon</button>
+        <a class="btn" href="#app">{% if is_try %}Try it on{% else %}Start designing{% endif %}</a>
       {%- endif -%}
       {%- if is_try and settings.studio_url != blank -%}<a class="btn btn--ghost" href="{{ settings.studio_url }}">Design in The Studio first</a>{%- endif -%}
     </div>

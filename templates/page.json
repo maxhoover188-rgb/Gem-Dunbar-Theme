@@ -2,9 +2,11 @@
   "sections": {
     "main": { "type": "main-page", "settings": {} },
     "studio": { "type": "page-design", "settings": { "tool": "studio" } },
+    "studio_app": { "type": "studio-app", "settings": {} },
     "try": { "type": "page-design", "settings": { "tool": "try" } },
+    "tryon_app": { "type": "tryon-app", "settings": {} },
     "jeweler": { "type": "page-jeweler", "settings": {} },
     "work": { "type": "page-work", "settings": {} }
   },
-  "order": ["main", "studio", "try", "jeweler", "work"]
+  "order": ["main", "studio", "studio_app", "try", "tryon_app", "jeweler", "work"]
 }

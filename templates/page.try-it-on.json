@@ -1,4 +1,7 @@
 {
-  "sections": { "main": { "type": "page-design", "settings": { "tool": "try" } } },
-  "order": ["main"]
+  "sections": {
+    "main": { "type": "page-design", "settings": { "tool": "try" } },
+    "tryon_app": { "type": "tryon-app", "settings": {} }
+  },
+  "order": ["main", "tryon_app"]
 }
