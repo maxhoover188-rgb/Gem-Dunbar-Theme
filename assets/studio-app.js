@@ -292,7 +292,16 @@ function trim(s, im){
 
 /* ---------- view: millimeters ---------- */
 let vw = 80, vh = 60;
+let settleT = 0, fastRaf = 0;
+function viewFast(){ if (!fastRaf) fastRaf = requestAnimationFrame(()=>{ fastRaf = 0; viewNow(); }); clearTimeout(settleT); settleT = setTimeout(view, 160); }
+function viewNow(){
+  const r = board.getBoundingClientRect(); vw = state.zoom; vh = vw * (r.height / r.width || .75);
+  const vb = `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`; svg.setAttribute('viewBox', vb); $('glow')?.setAttribute('viewBox', vb);
+  const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
+  $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
+}
 function view(){
+  clearTimeout(settleT);
   const r = board.getBoundingClientRect();
   vw = state.zoom; vh = vw * (r.height / r.width || .75);
   svg.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
@@ -344,7 +353,6 @@ function drawHand(g, id){
     d += ` C ${N(p1[0]+(p2[0]-p0[0])/6)} ${N(p1[1]+(p2[1]-p0[1])/6)} ${N(p2[0]-(p3[0]-p1[0])/6)} ${N(p2[1]-(p3[1]-p1[1])/6)} ${P(p2)}`; } return d; };
   const lin = (gid, x1,y1,x2,y2, stops)=>{ const gr = el('linearGradient',{id:gid, gradientUnits:'userSpaceOnUse', x1,y1,x2,y2},g);
     stops.forEach(([o,c,op])=>el('stop',{offset:o,'stop-color':c,'stop-opacity':op??1},gr)); return `url(#${gid})`; };
-  const blur = el('filter',{id:id+'blur', x:'-30%', y:'-30%', width:'160%', height:'160%'},g); el('feGaussianBlur',{stdDeviation:1.4},blur);
   // forearm half-width: narrowest at the wrist, fuller toward the elbow
   const fh = d=>{ const u = Math.min(Math.max(d,0),160)/160; return HAND.WH + 9*u*u*(3-2*u); };
   // back of the hand and forearm as one outline; the fingers are drawn over its top edge
@@ -355,7 +363,7 @@ function drawHand(g, id){
     + ` C -26.5 -8.5 -33.5 -18 -40 -26 C -45.5 -33 -49 -42 -49.3 -50 C -49.4 -54.5 -48.7 -57.5 -48 -60 C -46 -66 -43 -71 -40.5 -73 C -37.5 -75.5 -36 -79 ${P(top[4])}`
     + spline(top.slice().reverse()).replace(/^/,'')
     + ` C ${N(33)} -72 ${N(34)} -58 ${N(33)} -42 C ${N(32)} -28 ${N(27)} -12 ${N(HAND.WH)} 0 L ${R.map(P).join(' L ')} Z`;
-  el('path',{d:palm, fill:'#000', opacity:.10, filter:`url(#${id}blur)`, transform:'translate(.8 1.4)'},g);
+  el('path',{d:palm, fill:'#000', 'fill-opacity':.06, stroke:'#000', 'stroke-opacity':.035, 'stroke-width':3, 'stroke-linejoin':'round', transform:'translate(.8 1.4)'},g);
   el('path',{d:palm, fill:lin(id+'pal',-44,0,44,0,[[0,'var(--s1)'],[.25,'var(--s0)'],[.7,'var(--s0)'],[1,'var(--s1)']])},g);
   // tendons and knuckles on the back of the hand: very faint
   Object.values(HAND.F).forEach(F=>{
@@ -372,7 +380,7 @@ function drawHand(g, id){
     const Rr = st.map(([y,k])=>[w*k,y]), Ll = st.slice().reverse().map(([y,k])=>[-w*k,y]);
     const d = `M 0 ${N(-len)} C ${N(w*.5)} ${N(-len)} ${N(w*.8)} ${N(-len+w*.35)} ${P(Rr[0])}${spline(Rr)} L ${P(Ll[0])}${spline(Ll)} C ${N(-w*.8)} ${N(-len+w*.35)} ${N(-w*.5)} ${N(-len)} 0 ${N(-len)} Z`;
     const body = el('g',{mask:`url(#${id}m${key})`},dg);
-    el('path',{d, fill:'#000', opacity:shOp, filter:`url(#${id}blur)`, transform:'translate(.5 .9)'},body);
+    el('path',{d, fill:'#000', 'fill-opacity':shOp*.6, stroke:'#000', 'stroke-opacity':shOp*.35, 'stroke-width':1.8, 'stroke-linejoin':'round', transform:'translate(.5 .9)'},body);
     el('path',{d, fill:lin(id+'f'+key,-w*1.05,0,w*1.05,0,[[0,'var(--s1)'],[.22,'var(--s0)'],[.5,'var(--s0)'],[.8,'var(--s0)'],[1,'var(--s1)']])},body);
     el('path',{d:`M ${N(-w*.15)} ${N(-len+w*1.4)} C ${N(-w*.2)} ${N(-len*.5)} ${N(-w*.2)} ${N(-len*.2)} ${N(-w*.18)} 4`, fill:'none', stroke:'#fff', 'stroke-width':N(w*.32), opacity:.07, 'stroke-linecap':'round'},body);
     if (nail){
@@ -465,7 +473,7 @@ function drawChain(){
   let j = 0;
   const at = d=>{ while (j<pts.length-2 && pts[j+1][2] < d) j++; const p=pts[j], q=pts[j+1], f=(d-p[2])/((q[2]-p[2])||1);
     return [p[0]+(q[0]-p[0])*f, p[1]+(q[1]-p[1])*f, Math.atan2(q[1]-p[1], q[0]-p[0])*180/Math.PI]; };
-  const inView = (x,y)=> Math.abs(x-state.cx) < vw/2 + 8 && Math.abs(y-state.cy) < vh/2 + 8;
+  const inView = (x,y)=> Math.abs(x-state.cx) < vw*1.5 + 8 && Math.abs(y-state.cy) < vh*1.5 + 8;
   const g = el('g',{},gBack), out = [];
   const put = (d, svg)=>{ const [x,y,ang] = at(d); if (inView(x,y)) out.push(`<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${ang.toFixed(1)})">${svg}</g>`); };
   const ring = (rx, ry, sw)=>`<ellipse rx="${rx}" ry="${ry}" fill="none" stroke="var(--m0)" stroke-width="${sw}"/><ellipse rx="${rx}" ry="${ry}" fill="none" stroke="var(--m1)" stroke-width="${sw*.45}"/>`;
@@ -497,7 +505,7 @@ function drawGrid(){
   if (!state.grid) return;
   const col = state.set==='tray' ? '#F6EDE4' : '#2B1F1B';
   const step = vw > 400 ? 25 : vw > 160 ? 10 : vw > 60 ? 5 : 1;
-  const L = state.cx-vw/2, R = state.cx+vw/2, T = state.cy-vh/2, Bt = state.cy+vh/2;
+  const L = state.cx-vw*1.5, R = state.cx+vw*1.5, T = state.cy-vh*1.5, Bt = state.cy+vh*1.5;
   const x0 = Math.floor(L/step)*step, y0 = Math.floor(T/step)*step;
   let d = '';
   for (let x=x0; x<=R; x+=step) d += `M${x} ${T}V${Bt}`;
@@ -568,9 +576,11 @@ const prongMM = (s,c)=> +(Math.max(.6, Math.min(1.4, .07*Math.min(s.L,s.W) + .42
 const rimMM = (s,c)=> +(Math.max(.4, Math.min(1.1, .05*Math.min(s.L,s.W) + .32)) * RIM[c.rim]).toFixed(2);
 const cfgOf = it => it.st ? {...state.st, ...it.st} : {...state.st, hold:state.hold};
 const pathOf = P => 'M' + P.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L') + 'Z';
+// a soft shadow as plain shapes: quick to draw at any zoom, unlike a blur filter
+const softShadow = (d, op)=>`<g class="sh" transform="translate(0 .35)"><path d="${d}" fill="none" stroke="#000" stroke-opacity="${(op*.22).toFixed(3)}" stroke-width=".9" stroke-linejoin="round"/><path d="${d}" fill="#000" fill-opacity="${(op*.55).toFixed(3)}" stroke="#000" stroke-opacity="${(op*.45).toFixed(3)}" stroke-width=".4" stroke-linejoin="round"/></g>`;
 function bezelSVG(s, c, P, E){
   const t = rimMM(s,c), out = P.map((p,i)=>[p[0]+E[i].n[0]*t, p[1]+E[i].n[1]*t]), N = P.length;
-  if (!c.half) return `<path d="${pathOf(out)}" fill="url(#metalL)" filter="url(#shadow)"/>`;
+  if (!c.half) return softShadow(pathOf(out), .6) + `<path d="${pathOf(out)}" fill="url(#metalL)"/>`;
   // half bezel: metal on the two long sides only, open at the ends
   const long = s.L >= s.W ? 1 : 0, keep = E.map(e=>Math.abs(e.n[long]) > .62);
   let html = '';
@@ -579,7 +589,7 @@ function bezelSVG(s, c, P, E){
     const run = []; for (let j=st; keep[j%N] && run.length<N; j++) run.push(j%N);
     if (run.length < N/8) continue;
     const pts = run.map(j=>out[j]).concat(run.slice().reverse().map(j=>[P[j][0]-E[j].n[0]*.15, P[j][1]-E[j].n[1]*.15]));
-    html += `<path d="M${pts.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')}Z" fill="url(#metalL)" filter="url(#shadow)" stroke="var(--m0)" stroke-width=".06"/>`;
+    html += `<path d="M${pts.map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')}Z" fill="url(#metalL)" stroke="var(--m0)" stroke-width=".06"/>`;
   }
   return html;
 }
@@ -617,7 +627,8 @@ function render(){
     const w = s.L, h = s.W, c = cfgOf(it), P = c.hold==='loose' ? null : outline(s), E = P && edgeInfo(P);
     return `<g class="st${it.k===sel?' sel':''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
-      <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none" ${c.hold==='bezel'?'':'filter="url(#shadow)"'}/>
+      ${c.hold==='bezel' ? '' : softShadow(pathOf(P || outline(s)), .7)}
+      <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none"/>
       ${c.hold==='bezel' ? lipSVG(s,c,P,E) : c.hold==='prong' ? prongSVG(s,c,P,E,it) : ''}
       <rect class="ring" x="${-w/2-.8}" y="${-h/2-.8}" width="${w+1.6}" height="${h+1.6}" rx="1" stroke-width="${vw/400}"/>
     </g>`;
@@ -748,7 +759,7 @@ svg.addEventListener('pointermove', e=>{
       const [a,b] = [...pts2.values()], others = [...pts2.entries()].find(([id])=>id!==e.pointerId)[1];
       const d1 = Math.hypot(a[0]-b[0], a[1]-b[1]), d0 = Math.hypot(prev[0]-others[0], prev[1]-others[1]);
       if (d0 > 0){ const m = toMM({clientX:(a[0]+b[0])/2, clientY:(a[1]+b[1])/2}); zoomAt(d0/d1, m.x, m.y); }
-    } else if (pan){ state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; view(); }
+    } else if (pan){ state.cx = pan.cx - (e.clientX-pan.x)*mmpx; state.cy = pan.cy - (e.clientY-pan.y)*mmpx; viewFast(); }
     return;
   }
   if (pDrag){ pDrag.it.pr[pDrag.j] = freeIndex(pDrag.it, edgeIndex(pDrag.it, e), pDrag.j); pDrag.moved = true; render(); return; }
@@ -967,12 +978,13 @@ $('zoom').addEventListener('input',()=>{
   const tx = it ? it.x : state.set==='neck' ? 0 : state.cx, ty = it ? it.y : state.set==='neck' ? chainDepth() : state.cy;
   const k = Math.min(1, Math.max(0, 1 - f));  // the more you zoom in, the closer the view moves to the target
   state.cx += (tx - state.cx) * k * 1.6; state.cy += (ty - state.cy) * k * 1.6;
-  state.zoom = +$('zoom').value; view(); render();
+  state.zoom = +$('zoom').value; viewFast(); clearTimeout(zoomR); zoomR = setTimeout(render, 160);
 });
+let zoomR = 0;
 function zoomAt(f, mx, my){ // zoom by f, keeping the point under the cursor still
   const nz = Math.max(20, Math.min(600, state.zoom*f)), k = nz/state.zoom;
   if (mx!==undefined){ state.cx = mx - (mx-state.cx)*k; state.cy = my - (my-state.cy)*k; }
-  state.zoom = nz; $('zoom').value = Math.round(nz); view(); render();
+  state.zoom = nz; $('zoom').value = Math.round(nz); viewFast(); clearTimeout(zoomR); zoomR = setTimeout(render, 160);
 }
 $('snap').addEventListener('change',()=>{ state.snap=$('snap').checked; save(); });
 $('showGrid').addEventListener('change',()=>{ state.grid=$('showGrid').checked; drawGrid(); save(); });
