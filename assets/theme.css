@@ -212,3 +212,4 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: -0.0
   .line { grid-template-columns: 72px minmax(0, 1fr); }
   .line > :last-child { grid-column: 2; }
 }
+.is-cut { mix-blend-mode: normal !important; filter: none !important; }
