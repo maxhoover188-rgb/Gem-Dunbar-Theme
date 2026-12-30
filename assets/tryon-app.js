@@ -285,7 +285,7 @@ function renderStones(){
 function setFilter(f){ filter = f; document.querySelectorAll('#fchips button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===f)); renderStones(); }
 $('fchips').addEventListener('click', e=>{ const b = e.target.closest('button'); if (b) setFilter(b.dataset.f); });
 $('stoneQ').addEventListener('input', renderStones);
-function pickStone(s){ cur = s; renderStones(); updatePill(); drawIdle(); bezels.clear(); }
+function pickStone(s){ cur = s; partSm = {}; $('fingerSeg').hidden = mode()!=='ring' || !!(s && s.parts); renderStones(); updatePill(); drawIdle(); bezels.clear(); }
 $('stoneList').addEventListener('click', e=>{ const b = e.target.closest('.stone'); if (!b) return; const s = [...designStones(), ...mine, ...drop, ...stones].find(x=>String(x.id)===b.dataset.id); if (!s) return; if (s.design) pickDesign(s); pickStone(s); });
 /* ---------- designs from the Studio ---------- */
 // designs made in the Studio arrive in the link (#s=: the current design plus every saved layout; #d=: one design)
@@ -317,20 +317,25 @@ function composeDesign(d, id, name){
     c.restore();
   });
   let thumb = ''; try{ thumb = cv.toDataURL('image/png'); }catch(e){ thumb = its[0].s.thumb; }
-  return {id, name, kind:'studio design', L:+(x1-x0).toFixed(1), W:+(y1-y0).toFixed(1), ct:`${its.length} stone${its.length>1?'s':''}`,
+  return {id, name, kind:'studio design', cxm:(x0+x1)/2, cym:(y0+y1)/2, L:+(x1-x0).toFixed(1), W:+(y1-y0).toFixed(1), ct:`${its.length} stone${its.length>1?'s':''}`,
           frames:[cv], thumb, ppmX:PPM, ppmY:PPM, design:true, own:true, src:d};
 }
+const partsOf = (d, id, name)=>{
+  if (d.set !== 'ring' || !(d.parts && d.parts.length > 1)) return null;
+  const P = d.parts.map(p=>({finger:p.finger, size:+p.size || 6.5, band:+p.band || 2, stone:composeDesign({...d, items:p.items}, id+'-'+p.finger, name)})).filter(p=>p.stone);
+  return P.length > 1 ? P : null;
+};
 async function buildDesigns(){
   const need = new Set(); designs.forEach(x=>(x.d.items||[]).forEach(i=>{ const s = drop.find(y=>sameNo(y, i.sid)); if (s) need.add(s); }));
   await Promise.all([...need].map(s=>s.ready || loadedImg(s.frames[0])));
-  designs.forEach(x=>{ x.stone = composeDesign(x.d, x.id, x.name); });
+  designs.forEach(x=>{ x.stone = composeDesign(x.d, x.id, x.name); if (x.stone) x.stone.parts = partsOf(x.d, x.id, x.name); });
   designs = designs.filter(x=>x.stone);
 }
 const designStones = ()=> designs.map(x=>x.stone).filter(Boolean);
 function keepDesigns(){ try{ localStorage.setItem(SD, JSON.stringify(designs.map(({name,d})=>({name,d})))); }catch(e){} }
 function rebuildDesign(){                          // the metal changed: redo every design's settings in the new metal
   if (!designs.length) return; const wasId = cur && cur.design ? cur.id : null;
-  designs.forEach(x=>{ x.stone = composeDesign(x.d, x.id, x.name) || x.stone; });
+  designs.forEach(x=>{ x.stone = composeDesign(x.d, x.id, x.name) || x.stone; if (x.stone) x.stone.parts = partsOf(x.d, x.id, x.name); });
   if (wasId){ const s = designStones().find(s=>s.id===wasId); if (s){ cur = s; updatePill(); drawIdle(); } }
   renderStones();
 }
@@ -396,6 +401,7 @@ function updatePill(){
   const AS = {ring:'on a finger', wrist:'on the wrist', neck:'as a pendant', ear:'as earrings'}, OF = {ring:'Ring', wrist:'Bracelet', neck:'Necklace', ear:'Earring'};
   $('pNote').hidden = !(made && made !== now);
   if (made && made !== now) $('pNote').textContent = `${OF[made]} design, shown ${AS[now]}`;
+  if (cur.parts && now==='ring'){ $('pNote').hidden = false; $('pNote').textContent = `${cur.parts.length} rings, each on its own finger`; }
 }
 function setStatus(t){ $('pStatus').textContent = t; }
 function drawIdle(){ const wait = cur && cur.listing && !cur.own && !cur.design && !cur.cutDone; $('idleGem').hidden = !cur || wait; if (cur && !wait) $('idleGem').src = cur.thumb; }
@@ -1085,6 +1091,25 @@ function gem(c, x,y, ppm, a, {sq=1, alpha=1, prongs=true, seed=0}={}){
   c.restore();
 }
 
+// each ring of a saved design on its own finger, at its own size
+const FINGER_LM = {index:[5,6,[9]], middle:[9,10,[5,13]], ring:[13,14,[9,17]], pinky:[17,18,[13]]};
+let partSm = {};
+function drawParts(P){
+  const keep = cur, k = source===shot ? 1 : .35;
+  for (const p of keep.parts){
+    const F = FINGER_LM[p.finger] || FINGER_LM.ring, mcp = P(F[0]), pip = P(F[1]);
+    const fpx = F[2].reduce((a,j)=>a + dist(mcp,P(j)), 0)/F[2].length * (F[0]===17 ? .8 : .88);
+    const t = {x:lerp(mcp[0],pip[0],.56), y:lerp(mcp[1],pip[1],.56), a:Math.atan2(pip[1]-mcp[1], pip[0]-mcp[0]), ppm:fpx/(11.63 + 0.8128*p.size)*corr, span:fpx};
+    const o = partSm[p.finger];
+    if (o){ let da = t.a - o.a; da = Math.atan2(Math.sin(da), Math.cos(da)); for (const key of ['x','y','ppm','span']) t[key] = lerp(o[key], t[key], k); t.a = o.a + da*k; }
+    partSm[p.finger] = t;
+    const cx = Math.cos(t.a), sy = Math.sin(t.a), half = t.span*.55;
+    band(ctx, t.x+sy*half, t.y-cx*half, t.x-sy*half, t.y+cx*half, Math.max(2, t.ppm*p.band));
+    // the ring's center is where the band crosses the finger; its stones sit around it as laid out in the Studio
+    const ox = -p.stone.cym*t.ppm, oy = p.stone.cxm*t.ppm;
+    cur = p.stone; gem(ctx, t.x + ox*cx - oy*sy, t.y + ox*sy + oy*cx, t.ppm, t.a + Math.PI/2); cur = keep;
+  }
+}
 function earSpots(P, W, H){
   // face axes from the cheek edges by the ears (234 one side, 454 the other)
   const A = P(234), B = P(454), mid = [(A[0]+B[0])/2,(A[1]+B[1])/2];
@@ -1112,6 +1137,7 @@ function draw(){
     setStatus(loadingMsg || (m==='ear' ? 'Face the camera, hair tucked back' : m==='neck' ? 'Face the camera' : 'Show your hand, palm away')); smooth=null; drawRef(); return;
   }
   const P = i => [last.lm[i].x*W, last.lm[i].y*H];
+  if (m==='ring' && cur.parts){ drawParts(P); drawRef(); setStatus(source===shot ? 'Placed on your photo' : 'Tracking'); return; }
   let t;
   if (m==='ring'){
     // the chosen finger's knuckle and middle joint; its width from the knuckles on either side
@@ -1135,7 +1161,8 @@ function draw(){
   if (m==='ring'){
     const px=-sy, py=cx, half=s.span*.55;
     band(ctx, s.x-px*half, s.y-py*half, s.x+px*half, s.y+py*half, Math.max(2,ppm*2));
-    gem(ctx, s.x, s.y, ppm, s.a);
+    // a Studio design is laid out across the finger, as it was drawn there
+    gem(ctx, s.x, s.y, ppm, cur.design ? s.a + Math.PI/2 : s.a);
   } else if (m==='wrist'){
     const half=s.span*.5;  // edge to edge of the wrist, no further
     band(ctx, s.x-cx*half, s.y-sy*half, s.x+cx*half, s.y+sy*half, Math.max(1.5,ppm*1.1));
@@ -1204,7 +1231,7 @@ async function resume(){
 function modeChanged(){
   const m = mode();
   updatePill();
-  $('sizeBox').hidden = faceMode(); $('earSeg').hidden = m!=='ear'; $('fingerSeg').hidden = m!=='ring'; last=null; smooth=null;
+  $('sizeBox').hidden = faceMode(); $('earSeg').hidden = m!=='ear'; $('fingerSeg').hidden = m!=='ring' || !!(cur && cur.parts); last=null; smooth=null;
   if (source===shot) shot.decode().then(placeOnPhoto);
 }
 document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change', modeChanged));
