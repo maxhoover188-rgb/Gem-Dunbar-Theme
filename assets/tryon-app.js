@@ -132,12 +132,14 @@ const stones = [];                                 // (the original's rendered s
 const drop = shopStones('gd-tryon-data').map(d=>{
   const s = {...d, id:'d'+d.n, listing:true, sample: d.from==='drop', name: typeof d.n === 'number' ? `#${d.n} ${d.name}` : d.name,
     ct: d.ct ? `${d.ct} ct${d.pair?' total':''}` : 'carats not listed', thumb:d.img, ppmX:600/d.L, ppmY:600/(d.aspect||1)/d.W};
+  // ready once the photo is trimmed (or can't be): Studio designs are drawn from the trimmed stones
+  let done; s.ready = Promise.race([new Promise(r=>done=r), new Promise(r=>setTimeout(r, 8000))]);
   s.frames = [corsImage(d.img, function(){
     s.ppmX = this.naturalWidth/s.L; s.ppmY = this.naturalHeight/s.W; bezels.clear();
     // trim the photo to the stone so it shows at its true size, with no box around it
-    const cv = cutStone(this, s.L, s.W); if (!cv) return;
+    const cv = cutStone(this, s.L, s.W); if (!cv) return done();
     const url = cv.toDataURL('image/png'), n = new Image();
-    n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 150); };
+    n.onerror = ()=>done(); n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); done(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 150); };
     n.src = url;
   })];
   return s;
@@ -193,8 +195,12 @@ function composeDesign(d, id, name){
   its.forEach(({i,s})=>{
     const img = s.frames[0], dw = img.naturalWidth/s.ppmX*PPM, dh = img.naturalHeight/s.ppmY*PPM, r = rim*PPM;
     c.save(); c.translate((i.x-x0)*PPM+1, (i.y-y0)*PPM+1); c.rotate((i.r||0)*Math.PI/180);
-    if (rim) c.drawImage(bezel(s), -dw/2-r, -dh/2-r, dw+r*2, dh+r*2);
-    c.drawImage(img, -dw/2, -dh/2, dw, dh); c.restore();
+    const hold = (i.st && i.st.hold) || d.hold || 'prong';
+    if (hold==='bezel') c.drawImage(bezel(s), -dw/2-r, -dh/2-r, dw+r*2, dh+r*2);
+    c.drawImage(img, -dw/2, -dh/2, dw, dh);
+    if (hold==='bezel') c.drawImage(lip(s), -dw/2, -dh/2, dw, dh);
+    else if (hold==='prong') prongSpots(s).forEach(([px,py])=>bead(c, px*dw, py*dh, Math.max(1.5, PPM*.42)));
+    c.restore();
   });
   let thumb = ''; try{ thumb = cv.toDataURL('image/png'); }catch(e){ thumb = its[0].s.thumb; }
   return {id, name, kind:'studio design', L:+(x1-x0).toFixed(1), W:+(y1-y0).toFixed(1), ct:`${its.length} stone${its.length>1?'s':''}`,
@@ -202,7 +208,7 @@ function composeDesign(d, id, name){
 }
 async function buildDesigns(){
   const need = new Set(); designs.forEach(x=>(x.d.items||[]).forEach(i=>{ const s = drop.find(y=>sameNo(y, i.sid)); if (s) need.add(s); }));
-  await Promise.all([...need].map(s=>loadedImg(s.frames[0])));
+  await Promise.all([...need].map(s=>s.ready || loadedImg(s.frames[0])));
   designs.forEach(x=>{ x.stone = composeDesign(x.d, x.id, x.name); });
   designs = designs.filter(x=>x.stone);
 }
@@ -311,21 +317,23 @@ function cutBox(){
   const c = document.createElement('canvas'); c.width=w; c.height=h; const x = c.getContext('2d',{willReadFrequently:true});
   x.drawImage(photo, bx0, by0, bw, bh, 0, 0, w, h);
   const p = x.getImageData(0,0,w,h).data, bgm = wand(p, w, h, 8, 38);
-  const lab = new Int32Array(w*h), st = []; let best = null;
+  const lab = new Int32Array(w*h), st = [], objs = []; let best = null;
   for (let q0=0;q0<w*h;q0++){
     if (bgm[q0] || lab[q0]) continue;
     const o = {id:q0+1, n:0, cx:0, cy:0}; lab[q0]=o.id; st.push(q0);
     while (st.length){ const q=st.pop(), qx=q%w, qy=(q/w)|0; o.n++; o.cx+=qx; o.cy+=qy;
       for (const nq of [qx>0?q-1:-1, qx<w-1?q+1:-1, qy>0?q-w:-1, qy<h-1?q+w:-1]) if (nq>=0 && !bgm[nq] && !lab[nq]){ lab[nq]=o.id; st.push(nq); } }
-    o.cx/=o.n; o.cy/=o.n; o.score = o.n / (1 + Math.hypot(o.cx-w/2, o.cy-h/2)/(w+h)*6);
+    o.cx/=o.n; o.cy/=o.n; o.score = o.n / (1 + Math.hypot(o.cx-w/2, o.cy-h/2)/(w+h)*6); objs.push(o);
     if (!best || o.score > best.score) best = o;
   }
-  const ok = best && best.n > w*h*.06;
+  // a pale stone on a pale background can come apart into pieces: the outline wraps every real piece in the box
+  const keep = new Set(best ? objs.filter(o=>o.n >= Math.max(best.n*.04, w*h*.004)).map(o=>o.id) : []);
+  const ok = best && [...objs].filter(o=>keep.has(o.id)).reduce((a,o)=>a+o.n,0) > w*h*.06;
   // cut stones are convex: wrap the outline so bright rims and facets that look like the background aren't lost
   let hull;
   if (ok){
     const pts = [];
-    for (let y=0;y<h;y++){ let mn=-1, mx=-1; for (let xx=0;xx<w;xx++) if (lab[y*w+xx]===best.id){ if (mn<0) mn=xx; mx=xx; } if (mn>=0){ pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]); } }
+    for (let y=0;y<h;y++){ let mn=-1, mx=-1; for (let xx=0;xx<w;xx++) if (keep.has(lab[y*w+xx])){ if (mn<0) mn=xx; mx=xx; } if (mn>=0){ pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]); } }
     hull = convexHull(pts);
   } else hull = [[0,0],[w,0],[w,h],[0,h]];
   // the outline in photo pixels, thinned to a handful of dots you can move
@@ -891,6 +899,16 @@ function bead(c, x,y, r){
   c.fillStyle=g; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill();
 }
 const bezels = new Map();
+const lips = new Map();
+function lip(s){
+  const key = s.id + metal()[0] + (s.frames[0].src || s.frames[0].width);
+  if (lips.has(key)) return lips.get(key);
+  const img = s.frames[0], w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.max(2, Math.min(w, h)*.07);
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
+  c.drawImage(bezel(s), 0, 0, w, h);
+  c.globalCompositeOperation = "destination-out"; c.drawImage(img, k, k*h/w, w-k*2, h-k*2*h/w);
+  lips.set(key, cv); return cv;
+}
 function bezel(s){
   const key = s.id + metal()[0];
   if (bezels.has(key)) return bezels.get(key);
@@ -928,7 +946,8 @@ function gem(c, x,y, ppm, a, {sq=1, alpha=1, prongs=true, seed=0}={}){
   if (f.length > 1){ c.globalAlpha = alpha*fr; c.drawImage(f[(i0+1)%f.length], -dw/2, -dh/2, dw, dh); c.globalAlpha = alpha; }
   c.filter = 'none';
   if (s.listing){
-    // bezel: a thin rim of metal around the stone's own outline, drawn behind it
+    // bezel: the rim behind the stone, and its front lip over the stone's edge
+    if (prongs && !s.design) c.drawImage(lip(s), -dw/2, -dh/2, dw, dh);
   } else if (prongs && !s.design) for (const [px,py] of prongSpots(s)) bead(c, px*w, py*h, Math.max(1.4, ppm*.42));
   c.restore();
 }

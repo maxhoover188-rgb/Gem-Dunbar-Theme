@@ -1033,21 +1033,23 @@ function cutBox(){
   const c = document.createElement('canvas'); c.width=w; c.height=h; const x = c.getContext('2d',{willReadFrequently:true});
   x.drawImage(photo, bx0, by0, bw, bh, 0, 0, w, h);
   const p = x.getImageData(0,0,w,h).data, bgm = wand(p, w, h, 8, 38);
-  const lab = new Int32Array(w*h), st = []; let best = null;
+  const lab = new Int32Array(w*h), st = [], objs = []; let best = null;
   for (let q0=0;q0<w*h;q0++){
     if (bgm[q0] || lab[q0]) continue;
     const o = {id:q0+1, n:0, cx:0, cy:0}; lab[q0]=o.id; st.push(q0);
     while (st.length){ const q=st.pop(), qx=q%w, qy=(q/w)|0; o.n++; o.cx+=qx; o.cy+=qy;
       for (const nq of [qx>0?q-1:-1, qx<w-1?q+1:-1, qy>0?q-w:-1, qy<h-1?q+w:-1]) if (nq>=0 && !bgm[nq] && !lab[nq]){ lab[nq]=o.id; st.push(nq); } }
-    o.cx/=o.n; o.cy/=o.n; o.score = o.n / (1 + Math.hypot(o.cx-w/2, o.cy-h/2)/(w+h)*6);
+    o.cx/=o.n; o.cy/=o.n; o.score = o.n / (1 + Math.hypot(o.cx-w/2, o.cy-h/2)/(w+h)*6); objs.push(o);
     if (!best || o.score > best.score) best = o;
   }
-  const ok = best && best.n > w*h*.06;
+  // a pale stone on a pale background can come apart into pieces: the outline wraps every real piece in the box
+  const keep = new Set(best ? objs.filter(o=>o.n >= Math.max(best.n*.04, w*h*.004)).map(o=>o.id) : []);
+  const ok = best && [...objs].filter(o=>keep.has(o.id)).reduce((a,o)=>a+o.n,0) > w*h*.06;
   // cut stones are convex: wrap the outline so bright rims and facets that look like the background aren't lost
   let hull;
   if (ok){
     const pts = [];
-    for (let y=0;y<h;y++){ let mn=-1, mx=-1; for (let xx=0;xx<w;xx++) if (lab[y*w+xx]===best.id){ if (mn<0) mn=xx; mx=xx; } if (mn>=0){ pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]); } }
+    for (let y=0;y<h;y++){ let mn=-1, mx=-1; for (let xx=0;xx<w;xx++) if (keep.has(lab[y*w+xx])){ if (mn<0) mn=xx; mx=xx; } if (mn>=0){ pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]); } }
     hull = convexHull(pts);
   } else hull = [[0,0],[w,0],[w,h],[0,h]];
   // the outline in photo pixels, thinned to a handful of dots you can move
