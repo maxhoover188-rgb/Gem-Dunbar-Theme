@@ -1720,8 +1720,14 @@ function finLine(){
 async function beauty(S){
   const keep = sel; sel = null; pEdit = false; pSel = -1; render();
   try{
-    const r = board.getBoundingClientRect(), k = 3, W = Math.round(r.width*k), H = Math.round(r.height*k);
-    const clone = svg.cloneNode(true); clone.setAttribute('width', W); clone.setAttribute('height', H); clone.setAttribute('viewBox', visVB().join(' ')); clone.style.transform = '';
+    // a square around every stone, with room to breathe, wherever the board is zoomed or moved to
+    let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
+    state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
+    const side = Math.max((x1-x0)*1.3, (y1-y0)*1.3, 16), mx = (x0+x1)/2, my = (y0+y1)/2;
+    // draw the background (hand, chain) for that square, then put the board's own view back afterwards
+    const keepV = [state.cx, state.cy, vw, vh]; state.cx = mx; state.cy = my; vw = vh = side; drawBack(); [state.cx, state.cy, vw, vh] = keepV;
+    const W = S, H = S;
+    const clone = svg.cloneNode(true); clone.setAttribute('width', W); clone.setAttribute('height', H); clone.setAttribute('viewBox', `${mx-side/2} ${my-side/2} ${side} ${side}`); clone.style.transform = ''; drawBack();
     clone.querySelectorAll('.ring, .ph, [stroke-dasharray], .glint, #grid, #guides').forEach(e=>e.remove());
     for (const im of clone.querySelectorAll('image')){ const h = im.getAttribute('href'); if (!h.startsWith('data:')) im.setAttribute('href', await toData(h)); }
     let xml = new XMLSerializer().serializeToString(clone);
@@ -1730,14 +1736,7 @@ async function beauty(S){
     const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); await im.decode();
     const full = document.createElement('canvas'); full.width = W; full.height = H; const fx = full.getContext('2d');
     fx.fillStyle = SETS[state.set].bg; fx.fillRect(0,0,W,H); fx.drawImage(im,0,0,W,H);
-    // square around the stones, with room to breathe
-    const [vbx, vby, vbw] = visVB(), vb = {x:vbx, y:vby, width:vbw}, px = W/vb.width; let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
-    state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
-    let side = Math.min(W, H, Math.max((x1-x0)*1.3, (y1-y0)*1.3, 16)*px);
-    let sx = ((x0+x1)/2 - vb.x)*px - side/2, sy = ((y0+y1)/2 - vb.y)*px - side/2;
-    sx = Math.max(0, Math.min(W-side, sx)); sy = Math.max(0, Math.min(H-side, sy));
-    const out = document.createElement('canvas'); out.width = out.height = S; const ox = out.getContext('2d');
-    ox.imageSmoothingQuality = 'high'; ox.drawImage(full, sx, sy, side, side, 0, 0, S, S);
+    const out = full, ox = fx;
     const g = ox.createRadialGradient(S/2, S*.46, S*.22, S/2, S/2, S*.78);
     g.addColorStop(0, 'rgba(255,248,240,.06)'); g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,12,10,.38)');
     ox.fillStyle = g; ox.fillRect(0, 0, S, S);
