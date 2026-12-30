@@ -8,11 +8,11 @@
     assign shop_on = true
   endif
   assign design_on = false
-  if template.suffix == 'design' or template.suffix == 'try-it-on'
+  if template.suffix == 'design' or template.suffix == 'try-it-on' or page.handle == 'design' or page.handle == 'try-it-on'
     assign design_on = true
   endif
   assign set_on = false
-  if template.suffix == 'find-a-jeweler'
+  if template.suffix == 'find-a-jeweler' or page.handle == 'find-a-jeweler'
     assign set_on = true
   endif
 -%}
