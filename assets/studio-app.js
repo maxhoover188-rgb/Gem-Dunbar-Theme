@@ -1817,7 +1817,7 @@ $('pairs').addEventListener('click', e=>{
 const METAL_NAME = {yellow:'Yellow gold', white:'White gold', rose:'Rose gold', silver:'Silver'}, HOLD_NAME = {loose:'Loose stones', prong:'Prongs', bezel:'Bezel'};
 const PIECE = {tray:'Layout', ring:'Ring', neck:'Necklace', wrist:'Bracelet', ear:'Earrings'};
 const dropOpen = ()=> !CFG.dropOpens || isNaN(Date.parse(CFG.dropOpens)) || Date.now() >= Date.parse(CFG.dropOpens);
-const dropDay = ()=> CFG.dropOpens ? new Date(CFG.dropOpens).toLocaleDateString('en-US', {month:'short', day:'numeric'}) : '';
+const dropDay = ()=> CFG.dropOpens ? new Date(CFG.dropOpens).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'America/Los_Angeles'}) : '';
 const uniqStones = ()=> [...new Set(state.items.map(i=>byId(i.sid)).filter(Boolean))];
 function finLine(){
   const u = uniqStones(), holds = new Set(state.items.map(i=>cfgOf(i).hold));
