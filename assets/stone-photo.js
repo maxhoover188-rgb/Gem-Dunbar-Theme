@@ -160,12 +160,24 @@ function cutStone(im, L, W, keepFrame, key){
   o.drawImage(cv, x0, y0, bw, bh, 0, 0, bw, bh);
   return out;
 }
+function shapeKey(t){
+  t = String(t || '').toLowerCase();
+  if (/heart/.test(t)) return 'heart'; if (/marquise|navette/.test(t)) return 'marquise'; if (/pear|tear/.test(t)) return 'pear';
+  if (/trill|trian/.test(t)) return 'trillion'; if (/cab|dome/.test(t)) return 'cab'; if (/cushion/.test(t)) return 'cushion';
+  if (/emerald|rect|step|baguette|asscher|princess|square|octagon|radiant/.test(t)) return 'emerald';
+  if (/round|brilliant/.test(t)) return 'round';
+  return t ? 'oval' : null;
+}
 const SEL = '.paper__img img, .thumbs img, img.feature-img';
 function fix(im){
   if (!im.matches || !im.matches(SEL) || im.dataset.cut === im.currentSrc || /^data:/.test(im.src)) return;
   if (!im.complete || !im.naturalWidth) return;
   im.dataset.cut = im.currentSrc;
-  const cv = cutStone(im, 1, 1, true); if (!cv) return;
+  // the listing's cut and size, so the stone is cut out along its own shape
+  const tag = (im.closest('[data-stone-cut]') || im).getAttribute('data-stone-cut') || '', [cutName, mmText] = tag.split('|');
+  const mm = (String(mmText || '').match(/\d+(?:[.,]\d+)?/g) || []).map(v=>parseFloat(v.replace(',', '.'))).filter(v=>v > 0);
+  const L = mm[0] || 1, W = mm.length > 1 ? mm[1] : (mm[0] || 1), key = mm.length ? shapeKey(cutName) : null;
+  const cv = cutStone(im, L, W, true, key); if (!cv) return;
   im.srcset = ''; im.removeAttribute('sizes'); im.src = cv.toDataURL('image/png'); im.dataset.cut = im.src; im.classList.add('is-cut');
 }
 // images from this store's own address can be read; make sure the browser asks for them that way

@@ -120,7 +120,7 @@
     <div data-gallery>
       <div class="paper">
         {%- if no != blank -%}<span class="paper__no" aria-hidden="true">#{{ no }}</span>{%- endif -%}
-        <span class="paper__img">
+        <span class="paper__img" data-stone-cut="{{ product.metafields.custom.shape_cut.value | escape }}|{{ product.metafields.custom.size_mm.value | escape }}">
           {%- if product.featured_image -%}
             {{ product.featured_image | image_url: width: 1400 | image_tag: alt: product.featured_image.alt | default: product.title, sizes: '(max-width: 900px) 92vw, 560px' }}
           {%- endif -%}
@@ -130,7 +130,7 @@
       </div>
       {%- assign images = product.media | where: 'media_type', 'image' -%}
       {%- if images.size > 1 -%}
-        <div class="thumbs">
+        <div class="thumbs" data-stone-cut="{{ product.metafields.custom.shape_cut.value | escape }}|{{ product.metafields.custom.size_mm.value | escape }}">
           {%- for img in images -%}
             <button type="button" data-thumb="{{ img | image_url: width: 1400 }}" aria-label="Photo {{ forloop.index }}"{% if forloop.first %} aria-current="true"{% endif %}>
               {{ img | image_url: width: 160 | image_tag: alt: '' }}

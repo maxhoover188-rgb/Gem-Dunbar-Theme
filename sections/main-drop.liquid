@@ -67,7 +67,7 @@
         <a href="{{ featured.url }}" style="display:block;text-decoration:none;background:var(--card);border:1px solid var(--ink);padding:24px">
           <span style="font-family:var(--hand);font-size:44px;line-height:1;color:var(--rust)">#{{ fm.stone_number }}</span>
           <span style="display:block;aspect-ratio:1/0.8;margin:10px 0 16px">
-            {%- if featured.featured_image -%}{{ featured.featured_image | image_url: width: 800 | image_tag: class: 'feature-img', style: 'width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;filter:brightness(1.03)', alt: featured.title }}{%- endif -%}
+            {%- assign gd_cut = featured.metafields.custom.shape_cut.value | append: '|' | append: featured.metafields.custom.size_mm.value -%}{%- if featured.featured_image -%}{{ featured.featured_image | image_url: width: 800 | image_tag: class: 'feature-img', data-stone-cut: gd_cut, style: 'width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;filter:brightness(1.03)', alt: featured.title }}{%- endif -%}
           </span>
           <svg viewBox="0 0 240 24" width="100%" height="24" aria-hidden="true" style="display:block">
             <line x1="0" y1="2" x2="240" y2="2" stroke="#2B1F1B"/>

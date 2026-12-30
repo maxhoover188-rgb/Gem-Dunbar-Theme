@@ -38,7 +38,7 @@
   data-no="{{ no }}">
   <a class="paper" href="{{ product.url }}" aria-label="{{ product.title | escape }}, stone number {{ no }}">
     {%- if no != blank -%}<span class="paper__no" aria-hidden="true">#{{ no }}</span>{%- endif -%}
-    <span class="paper__img">
+    <span class="paper__img" data-stone-cut="{{ product.metafields.custom.shape_cut.value | escape }}|{{ product.metafields.custom.size_mm.value | escape }}">
       {%- if product.featured_image -%}
         {{ product.featured_image | image_url: width: 600 | image_tag: loading: 'lazy', alt: product.featured_image.alt | default: product.title, sizes: '(max-width: 600px) 45vw, 220px' }}
       {%- endif -%}
