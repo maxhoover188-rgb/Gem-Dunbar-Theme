@@ -296,6 +296,7 @@ function view(){
   const r = board.getBoundingClientRect();
   vw = state.zoom; vh = vw * (r.height / r.width || .75);
   svg.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
+  $('glow')?.setAttribute('viewBox', `${state.cx-vw/2} ${state.cy-vh/2} ${vw} ${vh}`);
   // scale bar: a round number of mm about a fifth of the width
   const mm = [1,2,5,10,20,50,100,200].reduce((a,b)=> Math.abs(b - vw/5) < Math.abs(a - vw/5) ? b : a);
   $('scaleBar').style.width = (mm / vw * r.width) + 'px'; $('scaleTxt').textContent = `${mm} mm`;
@@ -617,13 +618,14 @@ function render(){
     return `<g class="st${it.k===sel?' sel':''}" data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})" tabindex="0" role="button" aria-label="${esc(s.label)}, ${s.L} by ${s.W} millimeters">
       ${c.hold==='bezel' ? bezelSVG(s,c,P,E) : ''}
       <image href="${esc(s.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" preserveAspectRatio="none" ${c.hold==='bezel'?'':'filter="url(#shadow)"'}/>
-      ${glintSVG(s, it)}
       ${c.hold==='bezel' ? lipSVG(s,c,P,E) : c.hold==='prong' ? prongSVG(s,c,P,E,it) : ''}
       <rect class="ring" x="${-w/2-.8}" y="${-h/2-.8}" width="${w+1.6}" height="${h+1.6}" rx="1" stroke-width="${vw/400}"/>
     </g>`;
   }).join('');
   $('hint').hidden = state.items.length > 0;
   ['tRotL','tRotR','tDup','tFront','tDel'].forEach(id => $(id).disabled = sel === null);
+  // the light sits on its own layer, so a pass of it never redraws the board, stones or shadows
+  { const gl = $('glowSt'); if (gl) gl.innerHTML = state.items.map(it=>{ const s = byId(it.sid); return s ? `<g data-k="${it.k}" transform="translate(${it.x} ${it.y}) rotate(${it.r})">${glintSVG(s, it)}</g>` : ''; }).join(''); }
   syncDet(); summary(); save(); try{ updatePairs(); }catch(e){}
   if (!swept && state.items.length && typeof sweep === 'function'){ swept = true; setTimeout(sweep, 400); }
 }
@@ -754,6 +756,7 @@ svg.addEventListener('pointermove', e=>{
   const al = align(drag.it, p.x+drag.dx, p.y+drag.dy);
   drag.it.x = al.x; drag.it.y = al.y; drag.moved = true; drag.it.hang = false;
   const g = gSt.querySelector(`[data-k="${drag.it.k}"]`); if (g) g.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
+  $('glowSt')?.querySelector(`[data-k="${drag.it.k}"]`)?.setAttribute('transform', `translate(${drag.it.x} ${drag.it.y}) rotate(${drag.it.r})`);
   settle(drag.it, al.hit);
 });
 const pts2 = new Map(); let pan = null;

@@ -46,6 +46,7 @@
 .gd-studio .board{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:#2E2420;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
 @media (max-width:600px){.gd-studio .board{aspect-ratio:1/1}}
 .gd-studio .board svg{display:block;width:100%;height:100%}
+.gd-studio .board #glow{position:absolute;inset:0;pointer-events:none;will-change:transform;contain:strict}
 .gd-studio .st{cursor:grab}
 .gd-studio .st.sel .ring{stroke:#F2A097}
 .gd-studio .ring{fill:none;stroke:transparent;stroke-dasharray:1.2 .8}
@@ -233,13 +234,12 @@
         <radialGradient id="bead" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="var(--m3)"/><stop offset=".4" stop-color="var(--m1)"/><stop offset=".8" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></radialGradient>
         <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--m0)"/><stop offset=".35" stop-color="var(--m1)"/><stop offset=".6" stop-color="var(--m2)"/><stop offset="1" stop-color="var(--m0)"/></linearGradient>
         <radialGradient id="skin" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="var(--s0)"/><stop offset="1" stop-color="var(--s1)"/></radialGradient>
-        <linearGradient id="glint" x1="-1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-        <radialGradient id="sheen" cx=".35" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
       </defs>
       <g id="back"></g>
       <g id="grid" opacity=".18"></g>
       <g id="stones"></g>
     </svg>
+    <svg id="glow" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="glint" x1="-1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="sheen" cx=".35" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><g id="glowSt"></g></svg>
     <div class="hint" id="hint">Tap or drag a stone from the list to place it</div>
     <div class="tools" id="tools">
       <button class="tool" id="tRotL" type="button" aria-label="Turn left" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
