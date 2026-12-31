@@ -238,6 +238,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stage = $('stage'), vid = $('vid'), shot = $('shot'), ov = $('ov'), ctx = ov.getContext('2d');
 
+/* trimming photos is heavy: one at a time while the phone is idle, so taps and scrolling come first; the shown stone goes first */
+const cutQ = []; let cutBusy = false;
+const idleish = f=> (window.requestIdleCallback ? requestIdleCallback(f, {timeout:300}) : setTimeout(f, 30));
+function queueCut(s, run){ if (typeof cur !== 'undefined' && s === cur){ run(); return; } cutQ.push([s, run]); if (!cutBusy){ cutBusy = true; idleish(pumpCut); } }
+function pumpCut(){ const i = cutQ.findIndex(([s])=> s === cur); const next = cutQ.splice(i >= 0 ? i : 0, 1)[0]; if (next) next[1](); if (cutQ.length) idleish(pumpCut); else cutBusy = false; }
 /* ---------- stones: the store's drop and Tray listings; ppmX/ppmY = image pixels per millimeter ---------- */
 let relist = 0;
 const stones = [];                                 // (the original's rendered sample stones are not part of the store)
@@ -248,14 +253,15 @@ const drop = shopStones('gd-tryon-data').map(d=>{
   // the stone shows once its cut-out is ready (or can't be made), never the photo with its background
   let fin; const done = ()=>{ if (!s.cutDone){ s.cutDone = true; fin(); clearTimeout(relist); relist = setTimeout(()=>{ renderStones(); drawIdle(); }, 120); } };
   s.ready = new Promise(r=>fin=r); setTimeout(done, 8000);
-  s.frames = [corsImage(d.img, function(){
+  s.frames = [corsImage(d.img, function(){ const im = this; queueCut(s, ()=>cutNow.call(im)); })];
+  function cutNow(){
     s.ppmX = this.naturalWidth/s.L; s.ppmY = this.naturalHeight/s.W; bezels.clear();
     // trim the photo to the stone so it shows at its true size, with no box around it
     let cv = null; try{ cv = cutStone(this, s.L, s.W, s.shape); }catch(e){} if (!cv) return done();
     const url = cv.toDataURL('image/png'), n = new Image();
     n.onerror = ()=>done(); n.onload = ()=>{ s.frames = [n]; s.thumb = url; s.ppmX = n.naturalWidth/s.L; s.ppmY = n.naturalHeight/s.W; bezels.clear(); done(); };
     n.src = url;
-  })];
+  }
   return s;
 });
 const sameNo = (s, sid)=> String(s.n) === String(sid);

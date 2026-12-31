@@ -176,3 +176,30 @@
     });
   });
 })();
+
+/* The square switches (Studio / Try it on, This month's drop / The Tray): the dark block slides to the side you tap,
+   then the page changes. The other page starts loading as soon as a finger touches it. */
+(function(){
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('.switch').forEach(function(sw){
+    var place = function(a){ if (!a) return; sw.style.setProperty('--sw-x', a.offsetLeft + 'px'); sw.style.setProperty('--sw-w', a.offsetWidth + 'px'); };
+    var on = sw.querySelector('a[aria-current="page"]');
+    if (!on) return;
+    sw.style.setProperty('--sw-x', on.offsetLeft + 'px'); sw.style.setProperty('--sw-w', on.offsetWidth + 'px');
+    requestAnimationFrame(function(){ sw.classList.add('is-ready'); });
+    addEventListener('resize', function(){ place(sw.querySelector('a[aria-current="page"]')); });
+    sw.querySelectorAll('a').forEach(function(a){
+      var warm = function(){ if (a.dataset.warm) return; a.dataset.warm = 1; var l = document.createElement('link'); l.rel = 'prefetch'; l.href = a.href; document.head.appendChild(l); };
+      a.addEventListener('touchstart', warm, {passive:true}); a.addEventListener('mouseenter', warm);
+      a.addEventListener('click', function(e){
+        if (a.getAttribute('aria-current') === 'page' || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        sw.querySelectorAll('a').forEach(function(x){ x.removeAttribute('aria-current'); });
+        a.setAttribute('aria-current', 'page'); place(a);
+        setTimeout(function(){ location.href = a.href; }, still ? 0 : 240);
+      });
+    });
+  });
+  // coming back with the Back button shows the old page from memory, block on the wrong side: load it fresh
+  addEventListener('pageshow', function(e){ if (e.persisted && document.querySelector('.switch')) location.reload(); });
+})();

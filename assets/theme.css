@@ -84,9 +84,13 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: -0.0
 .page-top { position: relative; padding: 40px 0 24px; }
 
 /* Shop / Design switch */
-.switch { display: inline-flex; border: 1px solid var(--ink); }
-.switch a { padding: 12px 20px; font-size: 15px; font-weight: 600; text-decoration: none; background: rgba(255,255,255,0.5); }
-.switch a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+.switch { position: relative; display: inline-flex; border: 1px solid var(--ink); background: rgba(255,255,255,0.5); isolation: isolate; }
+.switch a { position: relative; z-index: 1; padding: 12px 20px; font-size: 15px; font-weight: 600; text-decoration: none; color: var(--ink); transition: color .25s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.switch a[aria-current="page"] { color: var(--paper); }
+.switch::before { content: ""; position: absolute; z-index: 0; top: 0; bottom: 0; left: var(--sw-x, 0); width: var(--sw-w, 0); background: var(--ink); transition: left .28s cubic-bezier(.3,.7,.2,1), width .28s cubic-bezier(.3,.7,.2,1); }
+.switch:not(.is-ready) a[aria-current="page"] { background: var(--ink); }
+.switch a:active { opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .switch::before, .switch a { transition: none; } }
 .subbar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
 
 /* Drop hero: pink fading through apricot into paper */
