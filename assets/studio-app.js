@@ -2060,11 +2060,30 @@ async function showJewelers(z){
   box.innerHTML = `<p class="jwHead">${far ? 'No jeweler within 50 miles yet, so here are the closest. Ask if they’ll work with you by mail.' : `${r.within} jeweler${r.within===1?'':'s'} within 50 miles of ${z}, closest first.`}</p>`
     + items.map(j=>`<div class="jwCard"><h4>${esc(j.name)}</h4><p>${esc(j.area)} · ${j.miles < 5 ? 'under 5 miles' : 'about ' + Math.round(j.miles) + ' miles'}</p><p>${esc(j.does)}</p>`
       + (j.own ? '<span class="jwTag">WORKS WITH STONES YOU BRING</span>' : '') + (j.pending ? '<span class="jwTag">NOT CONFIRMED YET</span>' : '')
-      + `<div class="jwLinks">${j.phone ? `<a href="tel:${esc(String(j.phone).replace(/[^\d+]/g,''))}">Call ${esc(j.phone)}</a>` : ''}${j.site ? `<a href="${esc(j.site)}" target="_blank" rel="noopener">${esc(j.siteLabel || 'Website')}</a>` : ''}</div></div>`).join('')
+      + `<div class="jwLinks">${j.phone ? `<a href="tel:${esc(String(j.phone).replace(/[^\d+]/g,''))}">Call ${esc(j.phone)}</a>` : ''}${j.email ? `<a href="mailto:${esc(j.email)}">${esc(j.email)}</a>` : ''}${j.site ? `<a href="${esc(j.site)}" target="_blank" rel="noopener">${esc(j.siteLabel || 'Website')}</a>` : ''}</div>`
+      + `<button type="button" class="jwPick" data-jw="${esc(j.name)}" aria-pressed="false">Send my sheet here</button></div>`).join('')
     + (r.within > items.length ? `<p class="jwHead"><a href="${esc(CFG.jewelerUrl || '/pages/find-a-jeweler')}?zip=${z}" target="_blank" rel="noopener">See all ${r.within}</a></p>` : '');
   $('finMsg').textContent = '';
+  jwShown = items; markPick();
   track('studio_jeweler_search', {within: r.within});
 }
+// the jeweler the shopper picked: the sheet's Send button writes to them
+let jwShown = [], jwPicked = (()=>{ try{ return JSON.parse(localStorage.getItem('gem-dunbar-jeweler')) || null; }catch(_){ return null; } })();
+function markPick(){
+  $('finJw').querySelectorAll('.jwPick').forEach(b=>{ const on = !!jwPicked && b.dataset.jw === jwPicked.name; b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓ Sending my sheet here' : 'Send my sheet here'; b.closest('.jwCard').classList.toggle('picked', on); });
+  const t = jwPicked ? `Sending to <b>${esc(jwPicked.name)}</b>${jwPicked.email ? '' : ' (no email listed, so you’ll pick how to send it)'} · <button type="button" class="jwClear" id="jwClear">Change</button>` : '';
+  $('jwTo').innerHTML = t; $('jwTo').hidden = !jwPicked; $('jsTo').innerHTML = t ? t.replace('id="jwClear"', 'id="jwClear2"') : ''; $('jsTo').hidden = !jwPicked;
+  $('jsSend').textContent = jwPicked && jwPicked.email ? 'Email it to ' + jwPicked.name : 'Send to my jeweler';
+}
+$('finJw').addEventListener('click', e=>{
+  const b = e.target.closest('.jwPick'); if (!b) return;
+  const j = jwShown.find(x=>x.name === b.dataset.jw); if (!j) return;
+  jwPicked = jwPicked && jwPicked.name === j.name ? null : {name:j.name, email:j.email || '', phone:j.phone || '', area:j.area || ''};
+  try{ jwPicked ? localStorage.setItem('gem-dunbar-jeweler', JSON.stringify(jwPicked)) : localStorage.removeItem('gem-dunbar-jeweler'); }catch(_){}
+  markPick(); track('studio_jeweler_picked', {has_email: !!(jwPicked && jwPicked.email)});
+});
+document.addEventListener('click', e=>{ if (e.target.id === 'jwClear' || e.target.id === 'jwClear2'){ jwPicked = null; try{ localStorage.removeItem('gem-dunbar-jeweler'); }catch(_){} markPick(); if (e.target.id === 'jwClear2'){ closeSheet(); } $('finZipIn').focus(); } });
+markPick();
 try { const z0 = localStorage.getItem('gem-dunbar-zip'); if (z0) $('finZipIn').value = z0; } catch(_){}
 // step 3: the design, to show the jeweler
 /* ---------- the jeweler sheet: one PDF with the design, a true-size drawing, every stone, and what the customer wants ---------- */
@@ -2232,8 +2251,13 @@ $('jsSend').onclick = async ()=>{
   try{
     const {blob, link} = await readySheet(), file = new File([blob], sheetName(), {type:'application/pdf'});
     const text = 'Hi! I’d like to have a piece made. My design, a true-size drawing and the stone details are in the attached PDF. The design online: ' + link;
-    track('studio_sheet_sent', {piece: state.set});
-    if (navigator.canShare && navigator.canShare({files:[file]})){
+    track('studio_sheet_sent', {piece: state.set, to_jeweler: !!(jwPicked && jwPicked.email)});
+    if (jwPicked && jwPicked.email){
+      // a site can't send mail by itself: open an email already addressed to the jeweler, with the design link and every spec in it
+      const body = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. You can see my exact design, at true size, here: ${link}\n\nThe details are below. I’m happy to send a PDF with a true-size drawing too.\n\n${specText()}`;
+      location.href = 'mailto:' + encodeURIComponent(jwPicked.email) + '?subject=' + encodeURIComponent('A piece I’d like made') + '&body=' + encodeURIComponent(body.slice(0, 1800));
+      $('jsMsg').textContent = `Your email to ${jwPicked.name} is ready to send. Want to include the PDF? Tap Download PDF and attach it.`;
+    } else if (navigator.canShare && navigator.canShare({files:[file]})){
       try{ await navigator.share({files:[file], title:'My jewelry design', text}); } catch(e){ if (e.name !== 'AbortError') throw e; }
     } else {
       saveFile(blob, sheetName());

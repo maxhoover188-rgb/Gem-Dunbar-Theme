@@ -233,6 +233,11 @@
 .gd-studio .steps{margin:0;padding-left:20px;display:grid;gap:14px;font-size:15px}
 .gd-studio .steps .btn{margin-top:8px}
 .gd-studio .steps span{color:var(--sub);font-size:14px}
+.gd-studio .jwPick{justify-self:start;margin-top:6px;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid #2B1F1B;background:transparent;color:#2B1F1B;font-size:14px;font-weight:600;cursor:pointer}
+.gd-studio .jwPick[aria-pressed="true"]{background:#2B1F1B;color:#FFF8F2}
+.gd-studio .jwCard.picked{border-color:#2B1F1B;box-shadow:0 0 0 1px #2B1F1B}
+.gd-studio .jwTo{margin:8px 0 0;font-size:14px;color:var(--ink)}
+.gd-studio .jwClear{all:unset;cursor:pointer;text-decoration:underline;font-weight:600}
 .gd-studio .finJw{display:grid;gap:8px;margin-top:10px}
 .gd-studio .finJw:empty{display:none}
 .gd-studio .finJw .jwHead{margin:0;font-size:13px;color:var(--sub)}
@@ -405,6 +410,7 @@
       <div class="jsThumbs" id="jsThumbs"></div>
       <label class="btn jsAdd" for="jsFile">+ Add photos</label><input type="file" id="jsFile" class="jsFile" accept="image/*" multiple>
     </div>
+    <p class="jwTo" id="jsTo" hidden></p>
     <div class="finRow"><button class="btn ink" id="jsPdf" type="button">Download PDF</button><button class="btn" id="jsSend" type="button">Send to my jeweler</button></div>
     <p class="finMsg" id="jsMsg" role="status" aria-live="polite"></p>
     <p class="jsFine">Sizes come from the Studio. Your jeweler confirms final measurements before making the piece.</p>
@@ -419,7 +425,7 @@
     <h3 class="finH">Make it real</h3>
     <ol class="steps">
       <li><b>Get the stones.</b> <span id="finBagNote"></span><br><button class="btn solid" id="finBag" type="button">Add to bag</button></li>
-      <li><b>Find a jeweler to set them.</b><form class="finZip" id="finZip"><input id="finZipIn" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Your zip code" aria-label="Your zip code"><button class="btn" type="submit">Find jewelers</button></form><div class="finJw" id="finJw" aria-live="polite"></div></li>
+      <li><b>Find a jeweler to set them.</b><form class="finZip" id="finZip"><input id="finZipIn" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Your zip code" aria-label="Your zip code"><button class="btn" type="submit">Find jewelers</button></form><div class="finJw" id="finJw" aria-live="polite"></div><p class="jwTo" id="jwTo" hidden></p></li>
       <li><b>Give your jeweler the details.</b> One sheet with your design, a true-size drawing and every stone’s specs. Add photos or notes if you want something different.<br><button class="btn ink" id="finSheet" type="button">Make my jeweler sheet</button> <button class="btn" id="finLink" type="button">Copy design link</button></li>
     </ol>
     <p class="finMsg" id="finMsg" role="status" aria-live="polite"></p>
