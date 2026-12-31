@@ -918,7 +918,7 @@ async function startCamera(){
       : 'No camera found. Use a photo instead.';
     return;
   }
-  vid.srcObject = stream; await vid.play();
+  vid.controls = false; vid.srcObject = stream; try{ await vid.play(); }catch(e){}
   shot.hidden = true; vid.hidden = false; source = vid;
   const mir = facing==='user'; vid.classList.toggle('mirror',mir); ov.classList.toggle('mirror',mir);
   $('idle').hidden = true; $('flip').style.display = 'grid'; $('tools').hidden = false;

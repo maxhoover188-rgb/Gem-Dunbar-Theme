@@ -180,14 +180,15 @@
 /* The square switches (Studio / Try it on, This month's drop / The Tray): the dark block starts gliding the moment
    you tap, and the next page starts loading when a finger first touches it. */
 (function(){
+  // the side you are not on starts loading once this page has settled, so the tap opens it quickly
+  addEventListener('load', function(){ setTimeout(function(){
+    document.querySelectorAll('.switch a:not([aria-current])').forEach(function(a){ var l = document.createElement('link'); l.rel = 'prefetch'; l.href = a.href; document.head.appendChild(l); });
+  }, 1500); });
+  // move the block on the first touch, so the tap shows right away (no hover handlers: on iPhone those cost an extra tap)
   document.querySelectorAll('.switch a').forEach(function(a){
-    var warm = function(){ if (a.dataset.warm) return; a.dataset.warm = 1; var l = document.createElement('link'); l.rel = 'prefetch'; l.href = a.href; document.head.appendChild(l); };
-    a.addEventListener('touchstart', warm, {passive:true}); a.addEventListener('mouseenter', warm);
-    a.addEventListener('click', function(){
-      if (a.getAttribute('aria-current') === 'page') return;
-      a.parentNode.querySelectorAll('a').forEach(function(x){ x.removeAttribute('aria-current'); });
-      a.setAttribute('aria-current', 'page');
-    });
+    var go = function(){ if (a.getAttribute('aria-current') === 'page') return;
+      a.parentNode.querySelectorAll('a').forEach(function(x){ x.removeAttribute('aria-current'); }); a.setAttribute('aria-current', 'page'); };
+    a.addEventListener('pointerdown', go); a.addEventListener('click', go);
   });
   addEventListener('pageshow', function(e){ if (!e.persisted) return;   // back button: put the block back on this page's side
     document.querySelectorAll('.switch a').forEach(function(a){ if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
