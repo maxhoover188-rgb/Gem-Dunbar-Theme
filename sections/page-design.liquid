@@ -31,7 +31,7 @@
       {%- if tool_url != blank -%}
         <a class="btn" href="{{ tool_url }}">{% if is_try %}Open Try it on{% else %}Open The Studio{% endif %}</a>
       {%- else -%}
-        <a class="btn" href="#app">{% if is_try %}Try it on{% else %}Start designing{% endif %}</a>
+        <a class="btn btn--go" href="#app" data-go>{% if is_try %}Try it on{% else %}Start designing{% endif %} <span aria-hidden="true">&darr;</span></a>
       {%- endif -%}
       {%- if is_try and settings.studio_url != blank -%}<a class="btn btn--ghost" href="{{ settings.studio_url }}">Design in The Studio first</a>{%- endif -%}
     </div>
@@ -59,6 +59,20 @@
   </div>
 </section>
 
+<script>
+(function(){
+  var b = document.querySelector('[data-go]'); if (!b) return;
+  b.addEventListener('click', function(e){
+    var app = document.getElementById('app'); if (!app) return;
+    e.preventDefault();
+    b.classList.add('is-going'); b.firstChild.textContent = 'Opening\u2026 ';
+    app.scrollIntoView({behavior:'smooth', block:'start'});
+    app.classList.remove('gd-arrive'); void app.offsetWidth; app.classList.add('gd-arrive');
+    setTimeout(function(){ b.classList.remove('is-going'); b.firstChild.textContent = b.getAttribute('data-label'); }, 1600);
+  });
+  b.setAttribute('data-label', b.firstChild.textContent);
+})();
+</script>
 {%- endif -%}
 {% schema %}
 {

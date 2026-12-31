@@ -277,7 +277,7 @@ function applyMetal(){ METALS[state.metal].forEach((c,i)=>svg.style.setProperty(
 const imgs = new Map();
 function img(s){
   if (!imgs.has(s.id)){
-    imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ trim(s, this); }));
+    imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ queueTrim(s, this); }));
     if (!s.own) setTimeout(()=>{ if (!s.trimmed && !s.failed){ s.failed = true; showCut(s); } }, 8000);   // slow or broken photo: show it as it is
   }
   return imgs.get(s.id);
@@ -288,6 +288,19 @@ let reshow = 0;
 function showCut(s){ if (state.items.some(i=>i.sid===s.id)) render(); clearTimeout(reshow); reshow = setTimeout(()=>{ drawList(); try{ updatePairs(); }catch(e){} }, 120); }
 // shop photos are trimmed to the stone once loaded, so it fills its true size and the setting follows its edge
 let relist = 0;
+// trimming a photo is heavy, so do one at a time and let taps and scrolling go first; stones in the design jump the line
+const trimQ = []; let trimBusy = false;
+const idleish = f=> (window.requestIdleCallback ? requestIdleCallback(f, {timeout:300}) : setTimeout(f, 30));
+function queueTrim(s, im){
+  if (state.items.some(i=>i.sid===s.id) || /^#js=/.test(location.hash)){ trim(s, im); return; }
+  trimQ.push([s, im]); if (!trimBusy){ trimBusy = true; idleish(pumpTrim); }
+}
+function pumpTrim(){
+  const used = trimQ.findIndex(([s])=> state.items.some(i=>i.sid===s.id));
+  const next = trimQ.splice(used >= 0 ? used : 0, 1)[0];
+  if (next) trim(next[0], next[1]);
+  if (trimQ.length) idleish(pumpTrim); else trimBusy = false;
+}
 function trim(s, im){
   if (s.trimmed || s.tried) return; s.tried = true;
   let cv = null; try{ cv = cutStone(im, s.L, s.W, s.shape); }catch(e){}
@@ -2369,7 +2382,9 @@ $('finLink').onclick = async ()=>{
 };
 $('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-piece.jpg'), 'image/jpeg', .92); };
 
-drawList(); fillSaved(); if (!/^#js=/.test(location.hash)) STONES.forEach(s=>{ if (!s.own) img(s); });
+drawList(); fillSaved();
+if (!/^#js=/.test(location.hash)){ const preload = ()=> idleish(()=> STONES.forEach(s=>{ if (!s.own) img(s); }));
+  document.readyState === 'complete' ? preload() : addEventListener('load', preload, {once:true}); }
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
 
 /* ---------- simpler bottom row: Save design sheet, Options menu, light usage events ---------- */
