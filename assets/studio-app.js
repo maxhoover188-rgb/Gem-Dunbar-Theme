@@ -2212,6 +2212,8 @@ async function stonePic(s){ try{ const src = String(s.src||'').startsWith('data:
 async function stonesReady(){
   // every stone's photo has to be loaded (and its outline traced) before the sheet's pictures are drawn
   const used = [...new Set(state.items.map(i=>byId(i.sid)).filter(Boolean))];
+  used.forEach(s=>img(s));
+  for (let t = 0; t < 90 && used.some(pending); t++) await new Promise(r=>setTimeout(r, 100));   // shop photos are trimmed to the stone once loaded (up to 9 s)
   await Promise.all(used.map(s=>{ const im = img(s); return (im.complete && im.naturalWidth) ? null : im.decode().catch(()=>{}); }));
   used.forEach(s=>outlines.delete(s.id)); render();
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
