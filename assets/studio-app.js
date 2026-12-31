@@ -2140,7 +2140,7 @@ async function shrinkPhoto(im){
   c.width = Math.round((im.naturalWidth || im.width)*k); c.height = Math.round((im.naturalHeight || im.height)*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   return new Promise(r=>c.toBlob(r, 'image/jpeg', .8));
 }
-let goodPreset = null, uploadErr = '';
+let goodPreset = null, uploadErr = '', sendAnyway = false;
 async function uploadPhotos(){
   const todo = jsPhotos.filter(p=>!p.cloud); if (!todo.length) return true;
   let ok = true;
@@ -2213,7 +2213,7 @@ async function stonesReady(){
   // every stone's photo has to be loaded (and its outline traced) before the sheet's pictures are drawn
   const used = [...new Set(state.items.map(i=>byId(i.sid)).filter(Boolean))];
   used.forEach(s=>img(s));
-  for (let t = 0; t < 90 && used.some(pending); t++) await new Promise(r=>setTimeout(r, 100));   // shop photos are trimmed to the stone once loaded (up to 9 s)
+  for (let t = 0; t < 250 && used.some(s=>!s.own && !s.trimmed); t++) await new Promise(r=>setTimeout(r, 100));   // shop photos are trimmed to the stone once loaded (wait up to 25 s)
   await Promise.all(used.map(s=>{ const im = img(s); return (im.complete && im.naturalWidth) ? null : im.decode().catch(()=>{}); }));
   used.forEach(s=>outlines.delete(s.id)); render();
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -2338,6 +2338,8 @@ $('jsSend').onclick = async ()=>{
       // a site can't send mail or attach files by itself: put the photos online, then email a link to the whole sheet
       let photosOk = true;
       if (jsPhotos.some(p=>!p.cloud)){ $('jsMsg').textContent = 'Adding your photos to the sheet…'; photosOk = await uploadPhotos(); }
+      if (!photosOk && !sendAnyway){ sendAnyway = true; $('jsMsg').textContent = `Your photos couldn’t be added: ${uploadErr}. Tap Send again to email it without them.`; track('studio_photo_upload_failed', {why: String(uploadErr).slice(0, 90)}); return; }
+      sendAnyway = false;
       const sheetLink = SHEET_BASE + await pack(designOf()), withPics = jsPhotos.some(p=>p.cloud);
       const intro = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. My design, a true-size drawing, every stone’s specs${withPics ? ' and my inspiration photos' : ''} are on my jeweler sheet, which you can also download as a PDF:\n\nThe Gem Dunbar Jeweler Sheet:\n${sheetLink}\n\nThe basics are below too.\n\n`;
       const body = intro + specText().slice(0, Math.max(300, 1900 - intro.length));
@@ -2360,7 +2362,7 @@ $('finLink').onclick = async ()=>{
 };
 $('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-piece.jpg'), 'image/jpeg', .92); };
 
-drawList(); fillSaved(); STONES.forEach(s=>{ if (!s.own) img(s); });
+drawList(); fillSaved(); if (!/^#js=/.test(location.hash)) STONES.forEach(s=>{ if (!s.own) img(s); });
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
 
 /* ---------- simpler bottom row: Save design sheet, Options menu, light usage events ---------- */
