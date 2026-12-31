@@ -2103,6 +2103,7 @@ function sheetUI(){
   if (document.activeElement !== $('jsTxt')) $('jsTxt').value = sh.note || '';
   $('jsThumbs').innerHTML = jsPhotos.map((p,i)=>`<div class="jsThumb"><img src="${p.url}" alt="Inspiration photo ${i+1}"><button type="button" data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('');
   document.querySelector('.gd-studio .jsAdd').hidden = jsPhotos.length >= 4;
+  $('jsThumbs').querySelectorAll('img').forEach((im,i)=>{ if (jsPhotos[i] && jsPhotos[i].cloud && !jsPhotos[i].im) im.removeAttribute('crossorigin'); });
 }
 // the PDF is made ahead of time, so Send can open the phone's share sheet straight away
 function staleSheet(){ sheetCache = null; clearTimeout(sheetPrep); sheetPrep = setTimeout(()=>{ if (!jsDlg.hidden) buildSheet().then(r=>{ sheetCache = r; }).catch(()=>{}); }, 700); }
@@ -2128,14 +2129,18 @@ function keepPhotoLinks(){ const sh = sheet(), on = jsPhotos.filter(p=>p.cloud).
 // photos already online (from a saved design or a sheet link) come back into the sheet
 async function loadSheetPhotos(){
   const want = (sheet().photos || []).filter(u=>/^https:\/\/res\.cloudinary\.com\//.test(u) && !jsPhotos.some(p=>p.cloud===u)).slice(0, 4 - jsPhotos.length);
-  for (const url of want){ const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; try{ await im.decode(); jsPhotos.push({url, im, cloud:url}); } catch(e){} }
+  for (const url of want){
+    const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url;
+    try{ await im.decode(); jsPhotos.push({url, im, cloud:url}); }
+    catch(e){ jsPhotos.push({url, im:null, cloud:url}); }   // still shown on the sheet page and as a link, just not drawn into the PDF
+  }
 }
 async function shrinkPhoto(im){
   const k = Math.min(1, 1600/Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height)), c = document.createElement('canvas');
   c.width = Math.round((im.naturalWidth || im.width)*k); c.height = Math.round((im.naturalHeight || im.height)*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   return new Promise(r=>c.toBlob(r, 'image/jpeg', .8));
 }
-let goodPreset = null;
+let goodPreset = null, uploadErr = '';
 async function uploadPhotos(){
   const todo = jsPhotos.filter(p=>!p.cloud); if (!todo.length) return true;
   let ok = true;
@@ -2143,8 +2148,9 @@ async function uploadPhotos(){
     const blob = await shrinkPhoto(p.im); let done = false;
     for (const preset of goodPreset ? [goodPreset] : CLOUD.presets){
       const f = new FormData(); f.append('file', blob, 'inspiration.jpg'); f.append('upload_preset', preset);
-      try{ const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD.name}/image/upload`, {method:'POST', body:f}); if (!r.ok) continue;
-        const j = await r.json(); if (j.secure_url){ p.cloud = j.secure_url; goodPreset = preset; done = true; break; } } catch(e){}
+      try{ const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD.name}/image/upload`, {method:'POST', body:f}); const j = await r.json().catch(()=>({}));
+        if (r.ok && j.secure_url){ p.cloud = j.secure_url; goodPreset = preset; done = true; break; }
+        uploadErr = (j.error && j.error.message) || ('upload refused (' + r.status + ')'); } catch(e){ uploadErr = 'no connection to the photo service'; }
     }
     if (!done) ok = false;
   }
@@ -2157,6 +2163,10 @@ async function openJewelerView(){
   try{
     await loadSheetPhotos(); const r = await buildSheet(); sheetCache = r;
     $('jvPages').innerHTML = ''; r.pages.forEach((c, i)=>{ const im = new Image(); im.src = c.toDataURL('image/jpeg', .85); im.alt = `Jeweler sheet, page ${i+1} of ${r.pages.length}`; $('jvPages').appendChild(im); });
+    const ph = jsPhotos.filter(p=>p.cloud);
+    if (ph.length){ const box = document.createElement('div'); box.className = 'jvPhotos';
+      box.innerHTML = `<h3>Inspiration photos</h3><p class="jsSub">Tap a photo to open it full size.</p><div>${ph.map((p,i)=>`<a href="${esc(p.cloud)}" target="_blank" rel="noopener"><img src="${esc(p.cloud)}" alt="Inspiration photo ${i+1}"></a>`).join('')}</div>`;
+      $('jvPages').appendChild(box); }
     track('studio_sheet_opened_by_jeweler', {pages: r.pages.length});
   } catch(e){ console.error(e); $('jvPages').innerHTML = '<p class="jsSub">This sheet didn’t load. Try opening the link again.</p>'; }
 }
@@ -2234,10 +2244,12 @@ async function buildSheet(){
   const bar = 20*PPM_PDF*k; P.x.fillStyle = INK; P.x.fillRect(PG.m, y + 8, bar, 3); P.x.fillRect(PG.m, y, 3, 19); P.x.fillRect(PG.m + bar - 3, y, 3, 19);
   txt(P.x, '20 mm', PG.m + bar + 14, y, `20px ${SANS}`, INK); y += 60;
   // inspiration photos
-  if (jsPhotos.length){
-    heading('Inspiration', 380);
+  const drawable = jsPhotos.filter(p=>p.im), linkOnly = jsPhotos.filter(p=>!p.im);
+  if (linkOnly.length){ heading('Inspiration', 120); y = txt(P.x, `${linkOnly.length} inspiration photo${linkOnly.length>1?'s':''} on the online sheet (tap “Open this design online” below).`, PG.m, y, `22px ${SANS}`, SUB, W, 31) + 20; }
+  if (drawable.length){
+    if (!linkOnly.length) heading('Inspiration', 380);
     const cw = (W - 24)/2; let col = 0, rowH = 0;
-    for (const p of jsPhotos){
+    for (const p of drawable){
       const kk = Math.min(cw/p.im.width, 420/p.im.height), w = p.im.width*kk, h = p.im.height*kk;
       if (col === 0) room(h);
       P.x.drawImage(p.im, PG.m + col*(cw + 24) + (cw - w)/2, y, w, h); rowH = Math.max(rowH, h);
@@ -2298,10 +2310,10 @@ $('jsSend').onclick = async ()=>{
       let photosOk = true;
       if (jsPhotos.some(p=>!p.cloud)){ $('jsMsg').textContent = 'Adding your photos to the sheet…'; photosOk = await uploadPhotos(); }
       const sheetLink = SHEET_BASE + await pack(designOf()), withPics = jsPhotos.some(p=>p.cloud);
-      const intro = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. Here’s my jeweler sheet, with my design, a true-size drawing, every stone’s specs${withPics ? ' and my inspiration photos' : ''}. You can download it as a PDF from that page:\n\n${sheetLink}\n\nThe basics are below too.\n\n`;
+      const intro = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. My design, a true-size drawing, every stone’s specs${withPics ? ' and my inspiration photos' : ''} are on my jeweler sheet, which you can also download as a PDF:\n\nThe Gem Dunbar Jeweler Sheet:\n${sheetLink}\n\nThe basics are below too.\n\n`;
       const body = intro + specText().slice(0, Math.max(300, 1900 - intro.length));
       location.href = 'mailto:' + encodeURIComponent(jwPicked.email) + '?subject=' + encodeURIComponent('A piece I’d like made') + '&body=' + encodeURIComponent(body);
-      $('jsMsg').textContent = photosOk ? `Your email to ${jwPicked.name} is ready. Just hit send.` : `Your email to ${jwPicked.name} is ready. Some photos couldn’t be added, so send those separately.`;
+      $('jsMsg').textContent = photosOk ? `Your email to ${jwPicked.name} is ready. Just hit send.` : `Your email to ${jwPicked.name} is ready. Your photos couldn’t be added (${uploadErr}), so send those separately.`;
     } else if (navigator.canShare && navigator.canShare({files:[file]})){
       try{ await navigator.share({files:[file], title:'My jewelry design', text}); } catch(e){ if (e.name !== 'AbortError') throw e; }
     } else {
