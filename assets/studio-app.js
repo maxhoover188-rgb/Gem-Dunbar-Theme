@@ -278,7 +278,7 @@ const imgs = new Map();
 function img(s){
   if (!imgs.has(s.id)){
     imgs.set(s.id, s.own ? corsImage(s.src) : corsImage(s.src, function(){ queueTrim(s, this); }));
-    if (!s.own) setTimeout(()=>{ if (!s.trimmed && !s.failed){ s.failed = true; showCut(s); } }, 8000);   // slow or broken photo: show it as it is
+    if (!s.own){ const im0 = imgs.get(s.id); setTimeout(()=>{ if (!s.trimmed && !s.failed && !(im0.complete && im0.naturalWidth)){ s.failed = true; showCut(s); } }, 8000); }   // slow or broken photo: show it as it is
   }
   return imgs.get(s.id);
 }
@@ -288,10 +288,20 @@ let reshow = 0;
 function showCut(s){ if (state.items.some(i=>i.sid===s.id)) render(); clearTimeout(reshow); reshow = setTimeout(()=>{ drawList(); try{ updatePairs(); }catch(e){} }, 120); }
 // shop photos are trimmed to the stone once loaded, so it fills its true size and the setting follows its edge
 let relist = 0;
-// trimming a photo is heavy, so do one at a time and let taps and scrolling go first; stones in the design jump the line
-const trimQ = []; let trimBusy = false;
-const idleish = f=> (window.requestIdleCallback ? requestIdleCallback(f, {timeout:300}) : setTimeout(f, 30));
+// trimming a photo is heavy: one at a time with a real gap, paused while a finger is on the screen, and a stone in the
+// design jumps the line. Each cut-out is kept on the phone, so the next visit needs no trimming at all.
+const trimQ = []; let trimBusy = false, touchedAt = 0;
+addEventListener('pointerdown', ()=>{ touchedAt = performance.now(); }, {capture:true, passive:true});
+addEventListener('touchstart', ()=>{ touchedAt = performance.now(); }, {capture:true, passive:true});
+const idleish = f=> setTimeout(function wait(){ performance.now() - touchedAt < 700 ? setTimeout(wait, 200) : f(); }, 140);
+const cutKey = s=> 'cut:' + s.src + '|' + s.L + '|' + s.W + '|' + (s.shape||'');
 function queueTrim(s, im){
+  idbGet(cutKey(s)).then(url=>{
+    if (url && !s.trimmed){ const n = new Image(); n.onload = ()=>{ s.src = url; s.trimmed = true; s.tried = true; imgs.set(s.id, n); outlines.delete(s.id); showCut(s); }; n.onerror = ()=> later(s, im); n.src = url; return; }
+    later(s, im);
+  }).catch(()=> later(s, im));
+}
+function later(s, im){
   if (state.items.some(i=>i.sid===s.id) || /^#js=/.test(location.hash)){ trim(s, im); return; }
   trimQ.push([s, im]); if (!trimBusy){ trimBusy = true; idleish(pumpTrim); }
 }
@@ -306,7 +316,7 @@ function trim(s, im){
   let cv = null; try{ cv = cutStone(im, s.L, s.W, s.shape); }catch(e){}
   if (!cv){ s.failed = true; showCut(s); return; }
   const url = cv.toDataURL('image/png'), n = new Image();
-  n.onload = ()=>{ s.src = url; s.trimmed = true; imgs.set(s.id, n); outlines.delete(s.id); showCut(s); };
+  const orig = s.src; n.onload = ()=>{ s.src = url; s.trimmed = true; imgs.set(s.id, n); outlines.delete(s.id); showCut(s); idbSet('cut:' + orig + '|' + s.L + '|' + s.W + '|' + (s.shape||''), url); };
   n.onerror = ()=>{ s.failed = true; showCut(s); };
   n.src = url;
 }
@@ -2383,8 +2393,12 @@ $('finLink').onclick = async ()=>{
 $('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-piece.jpg'), 'image/jpeg', .92); };
 
 drawList(); fillSaved();
-if (!/^#js=/.test(location.hash)){ const preload = ()=> idleish(()=> STONES.forEach(s=>{ if (!s.own) img(s); }));
-  document.readyState === 'complete' ? preload() : addEventListener('load', preload, {once:true}); }
+if (!/^#js=/.test(location.hash)){
+  let started = false; const preload = ()=>{ if (started) return; started = true; STONES.forEach(s=>{ if (!s.own) img(s); }); };
+  const root = $('app') || document.querySelector('.gd-studio');
+  if (root && 'IntersectionObserver' in window){ const io = new IntersectionObserver(es=>{ if (es.some(e=>e.isIntersecting)){ io.disconnect(); preload(); } }, {rootMargin:'150px'}); io.observe(root); }
+  else addEventListener('load', preload, {once:true});
+}
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
 
 /* ---------- simpler bottom row: Save design sheet, Options menu, light usage events ---------- */

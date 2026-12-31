@@ -239,9 +239,13 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const stage = $('stage'), vid = $('vid'), shot = $('shot'), ov = $('ov'), ctx = ov.getContext('2d');
 
 /* trimming photos is heavy: one at a time while the phone is idle, so taps and scrolling come first; the shown stone goes first */
-const cutQ = []; let cutBusy = false;
-const idleish = f=> (window.requestIdleCallback ? requestIdleCallback(f, {timeout:300}) : setTimeout(f, 30));
-function queueCut(s, run){ if (typeof cur !== 'undefined' && s === cur){ run(); return; } cutQ.push([s, run]); if (!cutBusy){ cutBusy = true; idleish(pumpCut); } }
+const cutQ = []; let cutBusy = false, touchedAt = 0, inView = false;
+addEventListener('pointerdown', ()=>{ touchedAt = performance.now(); }, {capture:true, passive:true});
+addEventListener('touchstart', ()=>{ touchedAt = performance.now(); }, {capture:true, passive:true});
+const idleish = f=> setTimeout(function wait(){ (!inView || performance.now() - touchedAt < 700) ? setTimeout(wait, 200) : f(); }, 140);
+(function(){ const root = document.querySelector('.gd-tryon'); if (!root || !('IntersectionObserver' in window)){ inView = true; return; }
+  const io = new IntersectionObserver(es=>{ if (es.some(e=>e.isIntersecting)){ inView = true; io.disconnect(); } }, {rootMargin:'150px'}); io.observe(root); })();
+function queueCut(s, run){ if (typeof cur !== 'undefined' && s === cur && inView){ run(); return; } cutQ.push([s, run]); if (!cutBusy){ cutBusy = true; idleish(pumpCut); } }
 function pumpCut(){ const i = cutQ.findIndex(([s])=> s === cur); const next = cutQ.splice(i >= 0 ? i : 0, 1)[0]; if (next) next[1](); if (cutQ.length) idleish(pumpCut); else cutBusy = false; }
 /* ---------- stones: the store's drop and Tray listings; ppmX/ppmY = image pixels per millimeter ---------- */
 let relist = 0;
