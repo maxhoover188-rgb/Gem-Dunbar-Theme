@@ -817,6 +817,7 @@ const snap = v => state.snap ? Math.round(v*2)/2 : v;
 const PIERCE = [[-22,22],[22,22]];
 const freeSpot = ([px,py]) => state.items.every(i=>Math.hypot(i.x-px, i.y-py) > 2);
 function add(s, x=0, y=0, dropped=false){
+  track('studio_stone_added', {stone: s.own ? 'own' : String(s.id), piece: state.set});
   if (state.set==='neck' && !dropped && !state.items.length){
     pushUndo(); const k = uid++;
     state.items.push({k, sid:s.id, x:0, y:+(chainDepth() + state.chainW/2 + s.L/2).toFixed(1), r:90, hang:true}); sel = k; render(); return;
@@ -1018,7 +1019,7 @@ $('fsBtn').onclick = async ()=>{
   try{ if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.(); else if (!on && document.fullscreenElement) await document.exitFullscreen(); }catch(e){}
 };
 document.addEventListener('fullscreenchange', ()=>{ if (!document.fullscreenElement && root.classList.contains('fullMode')) $('fsBtn').click(); });
-document.addEventListener('keydown', e=>{ if (e.key==='Escape' && root.classList.contains('fullMode') && dlg.hidden && $('shDlg').hidden) $('fsBtn').click(); });
+document.addEventListener('keydown', e=>{ if (e.key==='Escape' && root.classList.contains('fullMode') && dlg.hidden && $('shDlg').hidden && $('svDlg').hidden) $('fsBtn').click(); });
 
 /* ---------- the stone list ---------- */
 let filter = 'all';
@@ -1210,7 +1211,7 @@ STONES.forEach(s=>img(s).addEventListener('load',()=>{ outlines.delete(s.id); if
 /* ---------- saved layouts (this browser only) ---------- */
 const LS = 'gem-dunbar-layouts';
 const getSaved = ()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || []; }catch(e){ return []; } };
-function fillSaved(){ $('loadLay').innerHTML = '<option value="">Open a saved layout</option>' + getSaved().map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
+function fillSaved(){ $('loadLay').innerHTML = '<option value="">Choose a saved design</option>' + getSaved().map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
 $('saveLay').onclick = ()=>{
   if (!state.items.length){ $('sumDetail').textContent='Add a stone first'; return; }
   const list = getSaved(), name = `${{tray:'Tray',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
@@ -1218,7 +1219,7 @@ $('saveLay').onclick = ()=>{
   try{ localStorage.setItem(LS, JSON.stringify(list.slice(0,20))); $('sumDetail').textContent='Layout saved in this browser'; }catch(e){ $('sumDetail').textContent='Couldn’t save in this browser'; }
   fillSaved();
 };
-$('loadLay').onchange = ()=>{ const l = getSaved()[+$('loadLay').value]; if (!l) return; pushUndo(); load(l.state); $('loadLay').value=''; };
+$('loadLay').onchange = ()=>{ const l = getSaved()[+$('loadLay').value]; if (!l) return; pushUndo(); load(l.state); $('loadLay').value=''; closeMore(); };
 
 /* ---------- picture ---------- */
 const toData = src => fetch(src).then(r=>r.blob()).then(b=>new Promise(ok=>{ const f=new FileReader(); f.onload=()=>ok(f.result); f.readAsDataURL(b); }));
@@ -1355,7 +1356,7 @@ $('tryBtn').onclick = ()=>{
   $('sumDetail').textContent = own ? 'Opening try-on. Your own stones stay here, so they won’t show there yet.'
     : `Opening try-on${saved.length ? ` with your ${saved.length} saved layout${saved.length>1?'s':''}` : ''}`;
 };
-$('shX').onclick = ()=>{ $('shDlg').hidden = true; $('shareBtn').focus(); };
+$('shX').onclick = ()=>{ $('shDlg').hidden = true; $('saveDesign').focus(); };
 $('shDlg').addEventListener('click', e=>{ if (e.target.id==='shDlg') $('shX').click(); });
 $('shDlg').addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.stopPropagation(); $('shX').click(); } });
 $('shCopyL').onclick = ()=>{ $('shLink').select(); copy($('shLink').value, 'Link'); };
@@ -1962,7 +1963,7 @@ async function beauty(S){
 }
 let finCv = null;
 const finDlg = $('finDlg');
-function closeFin(){ finDlg.hidden = true; $('finBtn').focus(); }
+function closeFin(){ finDlg.hidden = true; $('moreBtn').focus(); }
 $('finBtn').onclick = async ()=>{
   if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
   finDlg.hidden = false; $('finMsg').textContent = ''; $('finImg').removeAttribute('src'); $('finLine').textContent = finLine();
@@ -2046,4 +2047,42 @@ $('finSave').onclick = ()=>{ if (finCv) finCv.toBlob(b=>download(b, 'gem-dunbar-
 
 drawList(); fillSaved(); STONES.forEach(s=>{ if (!s.own) img(s); });
 start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){ return {}; } })());
+
+/* ---------- simpler bottom row: Save design sheet, Options menu, light usage events ---------- */
+function track(name, data){ try { window.Shopify && Shopify.analytics && Shopify.analytics.publish && Shopify.analytics.publish(name, data || {}); } catch(e){} }
+const moreBtn = $('moreBtn'), moreMenu = $('moreMenu');
+function closeMore(){ moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); }
+moreBtn.onclick = e=>{ e.stopPropagation(); const open = moreMenu.hidden; moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) moreMenu.querySelector('button, select')?.focus(); };
+document.addEventListener('click', e=>{ if (!moreMenu.hidden && !e.target.closest('.moreWrap')) closeMore(); });
+moreMenu.addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.stopPropagation(); closeMore(); moreBtn.focus(); } });
+['finBtn','clear'].forEach(id=>$(id).addEventListener('click', closeMore));
+const svDlg = $('svDlg');
+function closeSave(){ svDlg.hidden = true; $('saveDesign').focus(); }
+$('saveDesign').onclick = ()=>{
+  if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
+  $('svMsg').textContent = ''; svDlg.hidden = false; $('svEmail').focus(); track('studio_save_opened', {piece: state.set, stones: state.items.length});
+};
+$('svX').onclick = closeSave;
+svDlg.addEventListener('click', e=>{ if (e.target === svDlg) closeSave(); });
+svDlg.addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.stopPropagation(); closeSave(); } });
+// the other ways to save close this sheet first, so their messages and dialogs show
+['saveLay','saveImg','shareBtn'].forEach(id=>$(id).addEventListener('click', ()=>{ svDlg.hidden = true; track('studio_' + id, {piece: state.set}); }, true));
+const postForm = fields => fetch('/contact', {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: new URLSearchParams(fields)}).then(r=>r.ok).catch(()=>false);
+$('svForm').onsubmit = async e=>{
+  e.preventDefault();
+  const em = $('svEmail').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ $('svMsg').textContent = 'Check your email address.'; $('svEmail').focus(); return; }
+  $('svMsg').textContent = 'Saving…';
+  const piece = {tray:'tray', ring:'ring', neck:'necklace', wrist:'bracelet', ear:'earrings'}[state.set] || 'design';
+  const link = SHARE_BASE + await pack(designOf()), spec = specText();
+  // 1) on the email list, tagged so you can find Studio designers  2) the design itself, to the store's inbox
+  const ok = await postForm({form_type:'customer', utf8:'\u2713', 'contact[email]':em, 'contact[tags]':`studio, studio-${piece}`, 'contact[accepts_marketing]':'true'});
+  await postForm({form_type:'contact', utf8:'\u2713', 'contact[email]':em, 'contact[Topic]':'Studio design saved', 'contact[body]':`New Studio design from ${em}\n\nOpen it: ${link}\n\n${spec}`});
+  $('saveLay').onclick(); fillSaved();   // a copy on this device too
+  track('studio_design_emailed', {piece, stones: state.items.length});
+  const mail = 'mailto:' + encodeURIComponent(em) + '?subject=' + encodeURIComponent('My Gem Dunbar design') + '&body=' + encodeURIComponent('Open my design: ' + link);
+  $('svMsg').innerHTML = (ok ? 'Saved with your email, and on this device.' : 'Saved on this device. We couldn\u2019t reach the store just now, so send yourself the link:')
+    + `<br><a class="btn svMail" href="${mail}">Send the link to my inbox</a>`;
+};
+$('tryBtn').addEventListener('click', ()=>track('studio_try_on', {piece: state.set, stones: state.items.length}), true);
 })();

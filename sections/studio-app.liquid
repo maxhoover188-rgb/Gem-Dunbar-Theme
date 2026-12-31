@@ -128,6 +128,16 @@
 .gd-studio .note{font-size:12px;line-height:1.5;color:var(--sub);margin:8px 0 0}
 .gd-studio .addOwn{width:100%;min-height:44px;margin:0 0 10px;border-radius:999px;border:1px dashed var(--rust);background:transparent;color:var(--rust);font-weight:600;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .gd-studio .ghost{position:fixed;pointer-events:none;z-index:50;width:72px;height:54px;object-fit:contain;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.gd-studio .actRow{gap:8px}
+.gd-studio .moreWrap{position:relative}
+.gd-studio .moreMenu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:45;min-width:250px;display:grid;gap:2px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.18)}
+.gd-studio .moreMenu[hidden]{display:none}
+.gd-studio .moreMenu > button{all:unset;box-sizing:border-box;padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;color:var(--ink)}
+.gd-studio .moreMenu > button:hover,.gd-studio .moreMenu > button:focus-visible{background:var(--card)}
+.gd-studio .moreSel{display:grid;gap:6px;padding:10px 14px;font-size:13px;color:var(--sub)}
+.gd-studio .moreSel select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:15px;color:var(--ink)}
+.gd-studio .svMore{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.gd-studio .svMail{display:inline-flex;margin-top:6px}
 .gd-studio .dlg{position:fixed;inset:0;z-index:60;background:rgba(31,23,20,.55);display:grid;place-items:center;padding:12px}
 .gd-studio .dlgBox{width:min(560px,100%);max-height:calc(100vh - 24px);overflow:auto;background:var(--bg);border-radius:22px;padding:18px;display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .gd-studio .dlgHead{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -303,14 +313,17 @@
     <label class="chk" for="showGrid"><input type="checkbox" id="showGrid" checked> Show grid</label>
   </div>
   <div class="sum" aria-live="polite"><div><b id="sumCount">No stones yet</b><br><span id="sumDetail">Pick stones from the list</span></div><b id="sumPrice"></b></div>
-  <div class="row2">
-    <button class="btn ink" id="finBtn" type="button">Finish</button>
-    <button class="btn dark" id="saveImg" type="button">Save picture</button>
-    <button class="btn" id="saveLay" type="button">Save layout</button>
-    <select id="loadLay" aria-label="Open a saved layout" style="min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 14px;max-width:220px"><option value="">Open a saved layout</option></select>
-    <button class="btn" id="clear" type="button">Clear</button>
-    <button class="btn solid" id="shareBtn" type="button">Share design</button>
+  <div class="row2 actRow">
+    <button class="btn solid" id="saveDesign" type="button">Save design</button>
     <button class="btn" id="tryBtn" type="button">Try it on</button>
+    <div class="moreWrap">
+      <button class="btn" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">Options</button>
+      <div class="moreMenu" id="moreMenu" hidden>
+        <button type="button" id="finBtn">Next steps and jeweler spec</button>
+        <label class="moreSel">Open a saved design<select id="loadLay"><option value="">Choose a saved design</option></select></label>
+        <button type="button" id="clear">Clear the board</button>
+      </div>
+    </div>
   </div>
 </section>
 <aside class="lib" aria-label="Stones">
@@ -340,6 +353,18 @@
       <li><b>Show them your design.</b> Bring the picture and this link. <br><button class="btn" id="finLink" type="button">Copy design link</button></li>
     </ol>
     <p class="finMsg" id="finMsg" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<div class="dlg" id="svDlg" hidden role="dialog" aria-modal="true" aria-labelledby="svT">
+  <div class="dlgBox">
+    <div class="dlgHead"><h2 id="svT">Save your design</h2><button class="x" id="svX" type="button" aria-label="Close">×</button></div>
+    <form id="svForm" novalidate style="display:grid;gap:8px">
+      <label class="shLab" for="svEmail">Email it to me</label>
+      <div class="shRow"><input id="svEmail" type="email" autocomplete="email" placeholder="you@email.com" required><button class="btn solid" type="submit">Save</button></div>
+      <p class="shNote">We keep your design with your email and add you to drop reminders. Unsubscribe anytime.</p>
+    </form>
+    <p class="shNote" id="svMsg" role="status" aria-live="polite"></p>
+    <div class="svMore"><button class="btn" id="saveLay" type="button">Save on this device</button><button class="btn" id="saveImg" type="button">Download picture</button><button class="btn" id="shareBtn" type="button">Link and jeweler spec</button></div>
   </div>
 </div>
 <div class="dlg" id="shDlg" hidden role="dialog" aria-modal="true" aria-labelledby="shT">

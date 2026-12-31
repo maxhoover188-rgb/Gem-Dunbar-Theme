@@ -1,0 +1,29 @@
+{%- comment -%}
+  "Find me one like this" for a stone someone missed. Saves their email as a customer who agreed to email,
+  tagged find-me plus what the stone was (type, color, shape, size, stone number), so you can see who wants what.
+  Pass product and a unique form_id.
+{%- endcomment -%}
+{%- liquid
+  assign fm = product.metafields.custom
+  assign fm_bits = ''
+  if fm.color != blank
+    assign fm_bits = fm.color.value | append: ' '
+  endif
+  assign fm_bits = fm_bits | append: product.type
+  if fm.shape_cut != blank
+    assign fm_bits = fm_bits | append: ' · ' | append: fm.shape_cut.value
+  endif
+  if fm.carat != blank
+    assign fm_bits = fm_bits | append: ' · ' | append: fm.carat.value | append: ' ct'
+  endif
+  if fm.stone_number != blank
+    assign fm_bits = fm_bits | append: ' · like #' | append: fm.stone_number.value
+  endif
+  assign fm_bits = fm_bits | replace: ',', ' ' | strip | truncate: 200, ''
+  assign fm_title = product.type | default: 'stone' | downcase
+-%}
+<div class="find-me" style="margin:18px 0 0;padding:18px;border:1px solid var(--line);background:#fff">
+  <h2 class="h-small" style="margin:0 0 6px">Missed this one? We'll find you one like it.</h2>
+  <p class="note" style="margin:0 0 14px">Leave your email and we'll let you know when a {{ fm_title | escape }} like this comes in.</p>
+  {%- render 'signup', tag: 'find-me', wish: fm_bits, form_id: form_id, button: 'Find me one', done: "Got it. We'll email you when we find one like it.", fine: 'We only email you about this stone search and our drops. Unsubscribe anytime.' -%}
+</div>

@@ -195,6 +195,7 @@
           <button class="btn" type="button" disabled>Sold</button>
           {%- if settings.tray_collection != blank -%}<a class="btn btn--ghost" href="{{ settings.tray_collection.url }}?type={{ product.type | url_encode }}">Similar in The Tray</a>{%- endif -%}
         </div>
+        {%- render 'find-me', product: product, form_id: 'find-me-product' -%}
       {%- endif -%}
 
       <p style="margin:22px 0 0">Want it set? <a class="link" href="/pages/find-a-jeweler">Find a jeweler near you</a>{% if settings.studio_url != blank %} · <a class="link" href="{{ settings.studio_url }}?stone={{ no }}">Build a set with it</a>{% endif %}</p>

@@ -31,6 +31,16 @@
       <a class="btn" href="{% if settings.tray_collection != blank %}{{ settings.tray_collection.url }}{% else %}{{ routes.root_url }}{% endif %}">Browse The Tray</a>
     </div>
   {%- else -%}
+    {%- comment -%} Stones that sold while they sat in this bag: say so, and offer "find me one like it" (outside the bag form, so the forms don't nest) {%- endcomment -%}
+    {%- for item in cart.items -%}
+      {%- unless item.variant.available or item.product.id == settings.gia_product.id -%}
+        <div class="callout" style="margin:0 0 20px">
+          <p style="margin:0 0 4px"><strong>{{ item.product.title }} just sold.</strong> Someone checked out first, so it can't be bought now. <a class="link" href="{{ item.url_to_remove }}">Remove it from your bag</a>.</p>
+          {%- assign fm_id = 'find-me-bag-' | append: forloop.index -%}
+          {%- render 'find-me', product: item.product, form_id: fm_id -%}
+        </div>
+      {%- endunless -%}
+    {%- endfor -%}
     <form class="bag" action="{{ routes.cart_url }}" method="post" novalidate>
       <div>
         <p class="muted" style="margin:0 0 12px">Everything you've picked so far.</p>
