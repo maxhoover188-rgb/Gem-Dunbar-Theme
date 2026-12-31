@@ -2209,8 +2209,16 @@ function newCanvas(){ const c = document.createElement('canvas'); c.width = PG.w
 function txt(x, s, X, Y, font, color, maxW, lh){ x.font = font; x.fillStyle = color; const lines = maxW ? wrapText(x, String(s), maxW) : [String(s)]; lines.forEach((l,k)=>x.fillText(l, X, Y + k*(lh||0))); return Y + lines.length*(lh||0); }
 const linesOf = (x, s, font, maxW)=>{ x.font = font; return wrapText(x, String(s), maxW).length; };
 async function stonePic(s){ try{ const src = String(s.src||'').startsWith('data:') ? s.src : await toData(s.src); const im = new Image(); im.src = src; await im.decode(); return im; } catch(e){ return null; } }
+async function stonesReady(){
+  // every stone's photo has to be loaded (and its outline traced) before the sheet's pictures are drawn
+  const used = [...new Set(state.items.map(i=>byId(i.sid)).filter(Boolean))];
+  await Promise.all(used.map(s=>{ const im = img(s); return (im.complete && im.naturalWidth) ? null : im.decode().catch(()=>{}); }));
+  used.forEach(s=>outlines.delete(s.id)); render();
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+}
 async function buildSheet(){
   try{ await Promise.all([document.fonts.load(`40px ${SERIF}`), document.fonts.load(`20px ${SANS}`), document.fonts.load(`600 20px ${SANS}`)]); } catch(e){}
+  await stonesReady();
   const link = SHARE_BASE + await pack(designOf()), sh = sheet(), rows = sheetRows(), spec = specText().split('\n');
   const get = k=> (spec.find(l=>l.startsWith(k)) || '').slice(k.length);
   const word = (PIECE[state.set] || 'piece').toLowerCase(), W = PG.w - PG.m*2, BOTTOM = PG.h - 170;
