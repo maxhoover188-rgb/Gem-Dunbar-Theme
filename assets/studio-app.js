@@ -1969,9 +1969,9 @@ async function beauty(S, ppm, maxW){
 }
 let finCv = null;
 const finDlg = $('finDlg');
-function closeFin(){ finDlg.hidden = true; $('moreBtn').focus(); }
+function closeFin(){ finDlg.hidden = true; $('finBtn').focus(); }
 $('finBtn').onclick = async ()=>{
-  if (!state.items.length){ const n = $('moreNote'); n.textContent = 'Add a stone to the board first. Then Next steps gives you a spec to take to a jeweler.'; n.hidden = false; return; }
+  if (!state.items.length){ $('sumDetail').textContent = 'Add a stone to the board first. Then Next steps gives you a spec to take to a jeweler.'; return; }
   closeMore(); finDlg.hidden = false; $('finMsg').textContent = ''; $('finImg').removeAttribute('src'); $('finLine').textContent = finLine();
   $('finT').textContent = 'Your ' + (PIECE[state.set] || 'piece').toLowerCase();
   bagState(); $('finX').focus();
@@ -2041,8 +2041,31 @@ $('finBag').onclick = async ()=>{
 $('finZip').addEventListener('submit', e=>{
   e.preventDefault(); const z = $('finZipIn').value.trim();
   if (!/^\d{5}$/.test(z)){ $('finMsg').textContent = 'Zip codes are five numbers, like 92103.'; $('finZipIn').focus(); return; }
-  location.href = (CFG.jewelerUrl || '/pages/find-a-jeweler') + '?zip=' + z;
+  try { localStorage.setItem('gem-dunbar-zip', z); } catch(_){}
+  showJewelers(z);
 });
+// jewelers near the shopper, right here in Next steps (the jeweler list loads the first time it's needed)
+let jwLoad = null;
+const loadJewelers = ()=> jwLoad || (jwLoad = new Promise((ok, no)=>{
+  if (window.GDJewelers) return ok();
+  const sc = document.createElement('script'); sc.src = CFG.jewelersJs || ''; sc.onload = ()=> window.GDJewelers ? ok() : no(); sc.onerror = no; document.head.appendChild(sc);
+}));
+async function showJewelers(z){
+  const box = $('finJw'); box.innerHTML = '<p class="jwHead">Finding jewelers…</p>';
+  try { await loadJewelers(); } catch(_){ jwLoad = null; box.innerHTML = `<p class="jwHead">Couldn’t load the jeweler list. <a href="${esc(CFG.jewelerUrl || '/pages/find-a-jeweler')}?zip=${z}">Open Find a Jeweler</a></p>`; return; }
+  const r = window.GDJewelers.near(z, !!CFG.showUnconfirmed);
+  if (!r){ box.innerHTML = ''; $('finMsg').textContent = 'We don’t know that zip code. Check it and try again.'; return; }
+  if (!r.picks.length){ box.innerHTML = `<p class="jwHead">We’re still signing up jewelers near you. <a href="${esc(CFG.jewelerUrl || '/pages/find-a-jeweler')}?zip=${z}" target="_blank" rel="noopener">See Find a Jeweler</a></p>`; return; }
+  const far = !r.within, items = r.picks.slice(0, 5);
+  box.innerHTML = `<p class="jwHead">${far ? 'No jeweler within 50 miles yet, so here are the closest. Ask if they’ll work with you by mail.' : `${r.within} jeweler${r.within===1?'':'s'} within 50 miles of ${z}, closest first.`}</p>`
+    + items.map(j=>`<div class="jwCard"><h4>${esc(j.name)}</h4><p>${esc(j.area)} · ${j.miles < 5 ? 'under 5 miles' : 'about ' + Math.round(j.miles) + ' miles'}</p><p>${esc(j.does)}</p>`
+      + (j.own ? '<span class="jwTag">WORKS WITH STONES YOU BRING</span>' : '') + (j.pending ? '<span class="jwTag">NOT CONFIRMED YET</span>' : '')
+      + `<div class="jwLinks">${j.phone ? `<a href="tel:${esc(String(j.phone).replace(/[^\d+]/g,''))}">Call ${esc(j.phone)}</a>` : ''}${j.site ? `<a href="${esc(j.site)}" target="_blank" rel="noopener">${esc(j.siteLabel || 'Website')}</a>` : ''}</div></div>`).join('')
+    + (r.within > items.length ? `<p class="jwHead"><a href="${esc(CFG.jewelerUrl || '/pages/find-a-jeweler')}?zip=${z}" target="_blank" rel="noopener">See all ${r.within}</a></p>` : '');
+  $('finMsg').textContent = '';
+  track('studio_jeweler_search', {within: r.within});
+}
+try { const z0 = localStorage.getItem('gem-dunbar-zip'); if (z0) $('finZipIn').value = z0; } catch(_){}
 // step 3: the design, to show the jeweler
 /* ---------- the jeweler sheet: one PDF with the design, a true-size drawing, every stone, and what the customer wants ---------- */
 const SHEET_PICKS = {reset:'Reset into a piece I own', metal:'Use my own gold or metal', band:'Band details', chain:'A different chain', halo:'Add a halo', engrave:'Engraving', other:'Something else'};
