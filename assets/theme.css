@@ -84,13 +84,17 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: -0.0
 .page-top { position: relative; padding: 40px 0 24px; }
 
 /* Shop / Design switch */
-.switch { position: relative; display: inline-flex; border: 1px solid var(--ink); background: rgba(255,255,255,0.5); isolation: isolate; }
-.switch a { position: relative; z-index: 1; padding: 12px 20px; font-size: 15px; font-weight: 600; text-decoration: none; color: var(--ink); transition: color .25s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ink); background: rgba(255,255,255,0.5); isolation: isolate; }
+.switch a { position: relative; z-index: 1; padding: 12px 20px; text-align: center; font-size: 15px; font-weight: 600; text-decoration: none; color: var(--ink); transition: color .3s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .switch a[aria-current="page"] { color: var(--paper); }
-.switch::before { content: ""; position: absolute; z-index: 0; top: 0; bottom: 0; left: var(--sw-x, 0); width: var(--sw-w, 0); background: var(--ink); transition: left .28s cubic-bezier(.3,.7,.2,1), width .28s cubic-bezier(.3,.7,.2,1); }
-.switch:not(.is-ready) a[aria-current="page"] { background: var(--ink); }
-.switch a:active { opacity: .8; }
-@media (prefers-reduced-motion: reduce) { .switch::before, .switch a { transition: none; } }
+/* the dark block: it sits under the current side and glides across when the other side is tapped */
+.sw-pill { position: absolute; z-index: 0; top: 0; bottom: 0; left: 0; width: 50%; background: var(--ink); transition: transform .35s cubic-bezier(.3,.7,.2,1); view-transition-name: gd-switch-pill; }
+.switch:has(a:last-of-type[aria-current="page"]) .sw-pill { transform: translateX(100%); }
+/* page to page: the block keeps gliding while the new page fades in (Safari 18.2+, Chrome); elsewhere the page just opens */
+@view-transition { navigation: auto; }
+::view-transition-group(gd-switch-pill) { animation-duration: .35s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+@media (prefers-reduced-motion: reduce) { .sw-pill, .switch a { transition: none; } @view-transition { navigation: none; } }
 .subbar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
 
 /* Drop hero: pink fading through apricot into paper */
