@@ -130,11 +130,19 @@
 .gd-studio .ghost{position:fixed;pointer-events:none;z-index:50;width:72px;height:54px;object-fit:contain;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
 .gd-studio .actRow{gap:8px}
 .gd-studio .moreWrap{position:relative}
-.gd-studio .moreMenu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:45;min-width:250px;display:grid;gap:2px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.18)}
+.gd-studio .moreMenu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:45;min-width:270px;max-width:calc(100vw - 32px);display:grid;gap:8px;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.18)}
 .gd-studio .moreMenu[hidden]{display:none}
-.gd-studio .moreMenu > button{all:unset;box-sizing:border-box;padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;color:var(--ink)}
-.gd-studio .moreMenu > button:hover,.gd-studio .moreMenu > button:focus-visible{background:var(--card)}
-.gd-studio .moreSel{display:grid;gap:6px;padding:10px 14px;font-size:13px;color:var(--sub)}
+.gd-studio .moreMenu > .mItem{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:15px;font-weight:600;cursor:pointer;color:var(--ink);transition:background .15s,border-color .15s}
+.gd-studio .moreMenu > .mItem span{display:grid;gap:2px}
+.gd-studio .moreMenu > .mItem small{font-size:12.5px;font-weight:400;color:var(--sub)}
+.gd-studio .moreMenu > .mItem:hover{border-color:var(--ink)}
+.gd-studio .moreMenu > .mItem:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.gd-studio .moreMenu > .mItem.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.gd-studio .moreMenu > .mItem.main small{color:inherit;opacity:.8}
+.gd-studio .moreMenu > .mItem.main:hover{opacity:.92}
+.gd-studio .moreNote{margin:0;padding:10px 12px;border-radius:12px;background:var(--card);font-size:13.5px;line-height:1.4;color:var(--ink)}
+.gd-studio .moreNote[hidden]{display:none}
+.gd-studio .moreSel{display:grid;gap:6px;padding:2px 2px 0;font-size:13px;color:var(--sub)}
 .gd-studio .moreSel select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:15px;color:var(--ink)}
 .gd-studio .svMore{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:14px}
 .gd-studio .svMail{display:inline-flex;margin-top:6px}
@@ -319,9 +327,10 @@
     <div class="moreWrap">
       <button class="btn" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">Options</button>
       <div class="moreMenu" id="moreMenu" hidden>
-        <button type="button" id="finBtn">Next steps and jeweler spec</button>
         <label class="moreSel">Open a saved design<select id="loadLay"><option value="">Choose a saved design</option></select></label>
-        <button type="button" id="clear">Clear the board</button>
+        <button type="button" id="clear" class="mItem"><span>Clear the board<small>Start over with an empty board</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+        <button type="button" id="finBtn" class="mItem main"><span>Next steps<small>Your jeweler spec and how to get it made</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <p class="moreNote" id="moreNote" role="status" hidden></p>
       </div>
     </div>
   </div>

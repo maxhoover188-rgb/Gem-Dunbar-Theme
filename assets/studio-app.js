@@ -1211,7 +1211,7 @@ STONES.forEach(s=>img(s).addEventListener('load',()=>{ outlines.delete(s.id); if
 /* ---------- saved layouts (this browser only) ---------- */
 const LS = 'gem-dunbar-layouts';
 const getSaved = ()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || []; }catch(e){ return []; } };
-function fillSaved(){ $('loadLay').innerHTML = '<option value="">Choose a saved design</option>' + getSaved().map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
+function fillSaved(){ const L = getSaved(); $('loadLay').disabled = !L.length; $('loadLay').innerHTML = (L.length ? '<option value="">Choose a saved design</option>' : '<option value="">No saved designs yet</option>') + L.map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
 $('saveLay').onclick = ()=>{
   if (!state.items.length){ $('sumDetail').textContent='Add a stone first'; return; }
   const list = getSaved(), name = `${{tray:'Tray',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
@@ -1965,8 +1965,8 @@ let finCv = null;
 const finDlg = $('finDlg');
 function closeFin(){ finDlg.hidden = true; $('moreBtn').focus(); }
 $('finBtn').onclick = async ()=>{
-  if (!state.items.length){ $('sumDetail').textContent = 'Place a stone first'; return; }
-  finDlg.hidden = false; $('finMsg').textContent = ''; $('finImg').removeAttribute('src'); $('finLine').textContent = finLine();
+  if (!state.items.length){ const n = $('moreNote'); n.textContent = 'Add a stone to the board first. Then Next steps gives you a spec to take to a jeweler.'; n.hidden = false; return; }
+  closeMore(); finDlg.hidden = false; $('finMsg').textContent = ''; $('finImg').removeAttribute('src'); $('finLine').textContent = finLine();
   $('finT').textContent = 'Your ' + (PIECE[state.set] || 'piece').toLowerCase();
   bagState(); $('finX').focus();
   try{ finCv = await beauty(1080); $('finImg').src = finCv.toDataURL('image/jpeg', .9); }
@@ -2052,10 +2052,10 @@ start((()=>{ try{ return JSON.parse(localStorage.getItem(CUR)) || {}; }catch(e){
 function track(name, data){ try { window.Shopify && Shopify.analytics && Shopify.analytics.publish && Shopify.analytics.publish(name, data || {}); } catch(e){} }
 const moreBtn = $('moreBtn'), moreMenu = $('moreMenu');
 function closeMore(){ moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); }
-moreBtn.onclick = e=>{ e.stopPropagation(); const open = moreMenu.hidden; moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) moreMenu.querySelector('button, select')?.focus(); };
+moreBtn.onclick = e=>{ e.stopPropagation(); const open = moreMenu.hidden; $('moreNote').hidden = true; moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) moreMenu.querySelector('select:not([disabled]), .mItem')?.focus(); };
 document.addEventListener('click', e=>{ if (!moreMenu.hidden && !e.target.closest('.moreWrap')) closeMore(); });
 moreMenu.addEventListener('keydown', e=>{ if (e.key==='Escape'){ e.stopPropagation(); closeMore(); moreBtn.focus(); } });
-['finBtn','clear'].forEach(id=>$(id).addEventListener('click', closeMore));
+$('clear').addEventListener('click', closeMore);
 const svDlg = $('svDlg');
 function closeSave(){ svDlg.hidden = true; $('saveDesign').focus(); }
 $('saveDesign').onclick = ()=>{
