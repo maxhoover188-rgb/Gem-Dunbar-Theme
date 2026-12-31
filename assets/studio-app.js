@@ -1276,8 +1276,8 @@ function start(d){
   if (s && !state.items.some(i=>i.sid===s.id)) add(s);
   else if (sp && !s) $('sumDetail').textContent = 'That stone isn’t in the shop right now';
   // a shared design link (#d=...) opens that exact layout
-  const dm = /^#d=([zj][\w-]+)$/.exec(location.hash);
-  if (dm) unpack(dm[1]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1})); load({...state, ...d}); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
+  const dm = /^#(d|js)=([zj][\w-]+)$/.exec(location.hash);
+  if (dm) unpack(dm[2]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1})); load({...state, ...d}); if (dm[1] === 'js') openJewelerView(); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
 }
 /* ---------- share a design: a link that rebuilds this exact layout, plus a spec a jeweler can quote from ---------- */
 const SHARE_BASE = location.origin + location.pathname + '#d=';
@@ -2106,7 +2106,7 @@ function sheetUI(){
 }
 // the PDF is made ahead of time, so Send can open the phone's share sheet straight away
 function staleSheet(){ sheetCache = null; clearTimeout(sheetPrep); sheetPrep = setTimeout(()=>{ if (!jsDlg.hidden) buildSheet().then(r=>{ sheetCache = r; }).catch(()=>{}); }, 700); }
-$('finSheet').onclick = ()=>{ finDlg.hidden = true; jsDlg.hidden = false; $('jsMsg').textContent = ''; sheetUI(); $('jsX').focus(); staleSheet(); };
+$('finSheet').onclick = async ()=>{ finDlg.hidden = true; jsDlg.hidden = false; $('jsMsg').textContent = ''; sheetUI(); $('jsX').focus(); await loadSheetPhotos(); sheetUI(); staleSheet(); };
 function closeSheet(){ jsDlg.hidden = true; finDlg.hidden = false; $('finSheet').focus(); }
 $('jsX').onclick = closeSheet;
 jsDlg.addEventListener('click', e=>{ if (e.target === jsDlg) closeSheet(); });
@@ -2121,7 +2121,48 @@ $('jsFile').addEventListener('change', async ()=>{
   }
   $('jsFile').value = ''; sheetUI(); staleSheet();
 });
-$('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); sheetUI(); staleSheet(); $('jsFile').focus(); });
+$('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); if (!p.cloud) URL.revokeObjectURL(p.url); keepPhotoLinks(); sheetUI(); staleSheet(); $('jsFile').focus(); });
+/* ---------- inspiration photos online: uploaded when a sheet is sent to a jeweler, so the sheet's link can show them ---------- */
+const CLOUD = {name:'b5qz7gnd', presets:['Jeweler-sheets', 'jeweler-sheets']};
+function keepPhotoLinks(){ const sh = sheet(), on = jsPhotos.filter(p=>p.cloud).map(p=>p.cloud); if (on.length) sh.photos = on; else delete sh.photos; save(); }
+// photos already online (from a saved design or a sheet link) come back into the sheet
+async function loadSheetPhotos(){
+  const want = (sheet().photos || []).filter(u=>/^https:\/\/res\.cloudinary\.com\//.test(u) && !jsPhotos.some(p=>p.cloud===u)).slice(0, 4 - jsPhotos.length);
+  for (const url of want){ const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; try{ await im.decode(); jsPhotos.push({url, im, cloud:url}); } catch(e){} }
+}
+async function shrinkPhoto(im){
+  const k = Math.min(1, 1600/Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height)), c = document.createElement('canvas');
+  c.width = Math.round((im.naturalWidth || im.width)*k); c.height = Math.round((im.naturalHeight || im.height)*k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  return new Promise(r=>c.toBlob(r, 'image/jpeg', .8));
+}
+let goodPreset = null;
+async function uploadPhotos(){
+  const todo = jsPhotos.filter(p=>!p.cloud); if (!todo.length) return true;
+  let ok = true;
+  for (const p of todo){
+    const blob = await shrinkPhoto(p.im); let done = false;
+    for (const preset of goodPreset ? [goodPreset] : CLOUD.presets){
+      const f = new FormData(); f.append('file', blob, 'inspiration.jpg'); f.append('upload_preset', preset);
+      try{ const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD.name}/image/upload`, {method:'POST', body:f}); if (!r.ok) continue;
+        const j = await r.json(); if (j.secure_url){ p.cloud = j.secure_url; goodPreset = preset; done = true; break; } } catch(e){}
+    }
+    if (!done) ok = false;
+  }
+  keepPhotoLinks(); sheetCache = null; return ok;
+}
+const SHEET_BASE = location.origin + location.pathname + '#js=';
+/* ---------- the jeweler's view: a sheet link opens the whole sheet here, with a PDF to download ---------- */
+async function openJewelerView(){
+  const jv = $('jvDlg'); jv.hidden = false; $('jvPages').innerHTML = '<p class="jsSub">Loading the sheet…</p>'; $('jvX').focus();
+  try{
+    await loadSheetPhotos(); const r = await buildSheet(); sheetCache = r;
+    $('jvPages').innerHTML = ''; r.pages.forEach((c, i)=>{ const im = new Image(); im.src = c.toDataURL('image/jpeg', .85); im.alt = `Jeweler sheet, page ${i+1} of ${r.pages.length}`; $('jvPages').appendChild(im); });
+    track('studio_sheet_opened_by_jeweler', {pages: r.pages.length});
+  } catch(e){ console.error(e); $('jvPages').innerHTML = '<p class="jsSub">This sheet didn’t load. Try opening the link again.</p>'; }
+}
+$('jvPdf').onclick = async ()=>{ try{ const {blob} = sheetCache || await buildSheet(); saveFile(blob, sheetName()); $('jvMsg').textContent = 'Saved. Look in your Downloads.'; } catch(e){ $('jvMsg').textContent = 'Couldn’t make the PDF. Please try again.'; } };
+$('jvX').onclick = ()=>{ $('jvDlg').hidden = true; history.replaceState(null, '', location.pathname); };
+$('jvDlg').addEventListener('keydown', e=>{ if (e.key === 'Escape'){ e.stopPropagation(); $('jvX').click(); } });
 
 function sheetRows(){
   const groups = [];
@@ -2213,7 +2254,7 @@ async function buildSheet(){
     txt(x, 'Sizes come from The Gem Dunbar Studio. The jeweler confirms final measurements before making the piece.', PG.m, fy + 66, `18px ${SANS}`, SUB, W - 140, 25);
     x.textAlign = 'right'; txt(x, `Page ${i+1} of ${pages.length}`, PG.w - PG.m, fy + 24, `18px ${SANS}`, SUB); x.textAlign = 'left';
   });
-  return {blob: await makePDF(pages, link), link};
+  return {blob: await makePDF(pages, link), link, pages: pages.map(p=>p.c)};
 }
 // a plain PDF: one full-page picture per page, plus the link
 async function makePDF(pages, link){
@@ -2253,10 +2294,14 @@ $('jsSend').onclick = async ()=>{
     const text = 'Hi! I’d like to have a piece made. My design, a true-size drawing and the stone details are in the attached PDF. The design online: ' + link;
     track('studio_sheet_sent', {piece: state.set, to_jeweler: !!(jwPicked && jwPicked.email)});
     if (jwPicked && jwPicked.email){
-      // a site can't send mail by itself: open an email already addressed to the jeweler, with the design link and every spec in it
-      const body = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. You can see my exact design, at true size, here: ${link}\n\nThe details are below. I’m happy to send a PDF with a true-size drawing too.\n\n${specText()}`;
-      location.href = 'mailto:' + encodeURIComponent(jwPicked.email) + '?subject=' + encodeURIComponent('A piece I’d like made') + '&body=' + encodeURIComponent(body.slice(0, 1800));
-      $('jsMsg').textContent = `Your email to ${jwPicked.name} is ready to send. Want to include the PDF? Tap Download PDF and attach it.`;
+      // a site can't send mail or attach files by itself: put the photos online, then email a link to the whole sheet
+      let photosOk = true;
+      if (jsPhotos.some(p=>!p.cloud)){ $('jsMsg').textContent = 'Adding your photos to the sheet…'; photosOk = await uploadPhotos(); }
+      const sheetLink = SHEET_BASE + await pack(designOf()), withPics = jsPhotos.some(p=>p.cloud);
+      const intro = `Hi ${jwPicked.name},\n\nI found you through The Gem Dunbar and I’d like to have a piece made. Here’s my jeweler sheet, with my design, a true-size drawing, every stone’s specs${withPics ? ' and my inspiration photos' : ''}. You can download it as a PDF from that page:\n\n${sheetLink}\n\nThe basics are below too.\n\n`;
+      const body = intro + specText().slice(0, Math.max(300, 1900 - intro.length));
+      location.href = 'mailto:' + encodeURIComponent(jwPicked.email) + '?subject=' + encodeURIComponent('A piece I’d like made') + '&body=' + encodeURIComponent(body);
+      $('jsMsg').textContent = photosOk ? `Your email to ${jwPicked.name} is ready. Just hit send.` : `Your email to ${jwPicked.name} is ready. Some photos couldn’t be added, so send those separately.`;
     } else if (navigator.canShare && navigator.canShare({files:[file]})){
       try{ await navigator.share({files:[file], title:'My jewelry design', text}); } catch(e){ if (e.name !== 'AbortError') throw e; }
     } else {
