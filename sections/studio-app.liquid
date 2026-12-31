@@ -203,6 +203,31 @@
 .gd-studio .fin{width:min(520px,100%)}
 .gd-studio .finImg{display:block;width:100%;aspect-ratio:1;border-radius:18px;background:#2B1F1B;object-fit:cover}
 .gd-studio .finLine{margin:0;color:var(--sub);font-size:14px;text-align:center}
+.gd-studio .js{width:min(560px,100%)}
+.gd-studio .jsSub,.gd-studio .jsFine{margin:0;font-size:14px;line-height:1.45;color:var(--sub)}
+.gd-studio .jsFine{font-size:12.5px;text-align:center}
+.gd-studio .jsPick{border:0;margin:0;padding:0;display:grid;gap:8px}
+.gd-studio .jsPick legend{font-weight:600;font-size:15px;padding:0;margin-bottom:8px}
+.gd-studio .jsChips{display:flex;flex-wrap:wrap;gap:8px}
+.gd-studio .jsChips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14.5px;cursor:pointer}
+.gd-studio .jsChips button[aria-pressed="true"]{background:#2B1F1B;border-color:#2B1F1B;color:#FFF8F2}
+.gd-studio .jsChips button[aria-pressed="true"]::before{content:"✓ "}
+.gd-studio .jsHint{margin:0;padding:10px 12px;border-radius:12px;background:var(--card);font-size:13.5px;line-height:1.45}
+.gd-studio .jsHint[hidden]{display:none}
+.gd-studio .jsNote{display:grid;gap:6px;font-weight:600;font-size:15px}
+.gd-studio .jsNote span{font-weight:400;color:var(--sub)}
+.gd-studio .jsNote textarea{font:inherit;font-weight:400;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;resize:vertical;color:var(--ink)}
+.gd-studio .jsPhotos{display:grid;gap:8px}
+.gd-studio .jsPhHead{font-size:15px}.gd-studio .jsPhHead span{display:block;font-size:13px;color:var(--sub)}
+.gd-studio .jsThumbs{display:flex;gap:8px;flex-wrap:wrap}
+.gd-studio .jsThumbs:empty{display:none}
+.gd-studio .jsThumb{position:relative;width:76px;height:76px}
+.gd-studio .jsThumb img{width:100%;height:100%;object-fit:cover;border-radius:10px;display:block}
+.gd-studio .jsThumb button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:#2B1F1B;color:#FFF8F2;font-size:16px;line-height:1;cursor:pointer}
+.gd-studio .jsAdd{justify-self:start;cursor:pointer}
+.gd-studio .jsAdd[hidden]{display:none}
+.gd-studio .jsFile{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.gd-studio .jsAdd:focus-within,.gd-studio .jsFile:focus-visible + .jsAdd{outline:2px solid #2B1F1B}
 .gd-studio .finRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .gd-studio .finH{margin:6px 0 0;font-family:Gloock,Georgia,serif;font-weight:400;font-size:22px}
 .gd-studio .steps{margin:0;padding-left:20px;display:grid;gap:14px;font-size:15px}
@@ -349,6 +374,33 @@
   <p class="note">The Drop is this month’s stones. The Tray holds stones left from earlier drops. Sizes marked “about” are estimates until each stone is measured.</p>
 </aside>
 </div>
+<div class="dlg" id="jsDlg" hidden role="dialog" aria-modal="true" aria-labelledby="jsT">
+  <div class="dlgBox js">
+    <div class="dlgHead"><h2 id="jsT">Jeweler sheet</h2><button class="x" id="jsX" type="button" aria-label="Close">×</button></div>
+    <p class="jsSub">Your design, a true-size drawing and every stone’s specs are already on it. Add anything else below. All optional.</p>
+    <fieldset class="jsPick"><legend>Anything to add?</legend>
+      <div class="jsChips" id="jsChips">
+        <button type="button" data-k="reset" aria-pressed="false">Reset into a piece I own</button>
+        <button type="button" data-k="metal" aria-pressed="false">Use my own gold or metal</button>
+        <button type="button" data-k="band" aria-pressed="false">Band details</button>
+        <button type="button" data-k="chain" aria-pressed="false">A different chain</button>
+        <button type="button" data-k="halo" aria-pressed="false">Add a halo</button>
+        <button type="button" data-k="engrave" aria-pressed="false">Engraving</button>
+        <button type="button" data-k="other" aria-pressed="false">Something else</button>
+      </div>
+      <p class="jsHint" id="jsHint" hidden></p>
+    </fieldset>
+    <label class="jsNote">In your own words <span>(optional)</span><textarea id="jsTxt" rows="3" maxlength="800" placeholder="For example: a thin pavé band, or the stones a little closer together"></textarea></label>
+    <div class="jsPhotos">
+      <div class="jsPhHead"><b>Inspiration photos</b> <span>Up to 4. They go into your PDF and stay on your device.</span></div>
+      <div class="jsThumbs" id="jsThumbs"></div>
+      <label class="btn jsAdd" for="jsFile">+ Add photos</label><input type="file" id="jsFile" class="jsFile" accept="image/*" multiple>
+    </div>
+    <div class="finRow"><button class="btn ink" id="jsPdf" type="button">Download PDF</button><button class="btn" id="jsSend" type="button">Send to my jeweler</button></div>
+    <p class="finMsg" id="jsMsg" role="status" aria-live="polite"></p>
+    <p class="jsFine">Sizes come from the Studio. Your jeweler confirms final measurements before making the piece.</p>
+  </div>
+</div>
 <div class="dlg" id="finDlg" hidden role="dialog" aria-modal="true" aria-labelledby="finT">
   <div class="dlgBox fin">
     <div class="dlgHead"><h2 id="finT">Your piece</h2><button class="x" id="finX" type="button" aria-label="Close">×</button></div>
@@ -359,7 +411,7 @@
     <ol class="steps">
       <li><b>Get the stones.</b> <span id="finBagNote"></span><br><button class="btn solid" id="finBag" type="button">Add to bag</button></li>
       <li><b>Find a jeweler to set them.</b><form class="finZip" id="finZip"><input id="finZipIn" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="Your zip code" aria-label="Your zip code"><button class="btn" type="submit">Find jewelers</button></form></li>
-      <li><b>Show them your design.</b> Bring the picture and this link. <br><button class="btn" id="finLink" type="button">Copy design link</button></li>
+      <li><b>Give your jeweler the details.</b> One sheet with your design, a true-size drawing and every stone’s specs. Add photos or notes if you want something different.<br><button class="btn ink" id="finSheet" type="button">Make my jeweler sheet</button> <button class="btn" id="finLink" type="button">Copy design link</button></li>
     </ol>
     <p class="finMsg" id="finMsg" role="status" aria-live="polite"></p>
   </div>
@@ -505,7 +557,7 @@
         {%- endif -%}
         {%- unless gd_first -%},{%- endunless -%}
         {%- assign gd_first = false -%}
-        {"pid":{{ gd_p.id | json }},"from":{{ gd_from | json }},"number":{{ gd_m.stone_number.value | json }},"title":{{ gd_p.title | json }},"url":{{ gd_p.url | json }},"price":{{ gd_p.price | money_without_currency | json }},"cents":{{ gd_p.price | json }},"available":{{ gd_p.available | json }},"image":{{ gd_img | json }},"aspect":{{ gd_aspect | json }},"carat":{{ gd_m.carat.value | json }},"size_mm":{{ gd_m.size_mm.value | json }},"shape":{{ gd_m.shape_cut.value | json }},"kind":{{ gd_p.type | json }},"stone_count":{{ gd_count | json }},"vid":{{ gd_p.selected_or_first_available_variant.id | json }}}
+        {"pid":{{ gd_p.id | json }},"from":{{ gd_from | json }},"number":{{ gd_m.stone_number.value | json }},"title":{{ gd_p.title | json }},"url":{{ gd_p.url | json }},"price":{{ gd_p.price | money_without_currency | json }},"cents":{{ gd_p.price | json }},"available":{{ gd_p.available | json }},"image":{{ gd_img | json }},"aspect":{{ gd_aspect | json }},"carat":{{ gd_m.carat.value | json }},"size_mm":{{ gd_m.size_mm.value | json }},"shape":{{ gd_m.shape_cut.value | json }},"kind":{{ gd_p.type | json }},"stone_count":{{ gd_count | json }},"treatment":{{ gd_m.treatment.value | json }},"origin":{{ gd_m.origin.value | json }},"nat":{{ gd_m.natural_or_lab.value | json }},"vid":{{ gd_p.selected_or_first_available_variant.id | json }}}
       {%- endunless -%}
     {%- endfor -%}
   {%- endif -%}

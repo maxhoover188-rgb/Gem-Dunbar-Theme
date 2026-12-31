@@ -52,7 +52,7 @@ function shopStones(id){
     if (!mm){ est = true; mm = ct > 0 ? fromCarat(ct/count, shape, `${p.kind || ''} ${title}`) : [8, 6]; }
     out.push({ n, name:title, ct: ct > 0 ? ct.toFixed(2) : '', cents: +p.cents || 0, price: (+p.cents || 0)/100, priceText: p.price || '',
       L:+mm[0], W:+mm[1], est, pair: count > 1, count, from: p.from === 'tray' ? 'tray' : 'drop', img: absUrl(p.image) || NO_IMG,
-      url: p.url || '', available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1, vid: p.vid || null });
+      url: p.url || '', treat: String(p.treatment || ''), origin: String(p.origin || ''), nat: String(p.nat || ''), shapeName: String(p.shape || ''), available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1, vid: p.vid || null });
   });
   return out;
 }
@@ -1293,7 +1293,7 @@ async function unpack(t){
   if (t[0]==='z'){ const ds = new DecompressionStream('deflate-raw'); return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text()); }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-const KEEP = ['set','metal','hold','st','ringSize','finger','band','rings','ringSel','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy'];
+const KEEP = ['set','metal','hold','st','ringSize','finger','band','rings','ringSel','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy','sheet'];
 function designOf(){
   const d = {}; KEEP.forEach(k=>d[k]=state[k]);
   d.items = state.items.filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st,pr,hang,ring})=>({sid,x,y,r,...(st?{st}:{}),...(pr?{pr}:{}),...(hang?{hang}:{}),...(ring?{ring}:{})}));
@@ -1323,6 +1323,7 @@ function specText(){
   });
   const uniq = [...new Set(its.filter(o=>!o.s.own).map(o=>o.s))], price = uniq.reduce((a,s)=>a+(s.price||0),0);
   L.push('', `Stones from The Gem Dunbar: ${fmtPrice(price)}`, 'Sizes marked “about” are estimates until the stone is measured.');
+  const sh = state.sheet; if (sh && ((sh.picks||[]).length || sh.note)){ L.push('', 'What the customer would like:'); (sh.picks||[]).forEach(k=>SHEET_FOR_JEWELER[k] && L.push('- ' + SHEET_FOR_JEWELER[k])); if (sh.note) L.push(`"${String(sh.note).trim()}"`); }
   return L.join('\n');
 }
 async function openShare(){
@@ -1935,13 +1936,15 @@ function finLine(){
   return [spread() ? `${rings().length} rings` : stacked() ? `Stack of ${rings().length}` : '', METAL_NAME[state.metal], holds.size > 1 ? 'Mixed settings' : HOLD_NAME[[...holds][0]], `${state.items.length} stone${state.items.length>1?'s':''}`, ct ? `${ct.toFixed(2)} ct` : ''].filter(Boolean).join(' · ');
 }
 // the board drawn large, cropped square around the stones, with a soft spotlight
-async function beauty(S){
+// S: the picture's size in px; or with ppm, a drawing at that many px per mm (no wider than maxW, else shrunk to fit)
+async function beauty(S, ppm, maxW){
   const keep = sel; sel = null; pEdit = false; pSel = -1; render();
   try{
     // a square around every stone, with room to breathe, wherever the board is zoomed or moved to
     let x0=1e9, y0=1e9, x1=-1e9, y1=-1e9;
     state.items.forEach(i=>{ const s = byId(i.sid); if (!s) return; const rr = Math.hypot(s.L, s.W)/2 + 1; x0=Math.min(x0,i.x-rr); x1=Math.max(x1,i.x+rr); y0=Math.min(y0,i.y-rr); y1=Math.max(y1,i.y+rr); });
     const side = Math.max((x1-x0)*1.3, (y1-y0)*1.3, 16), mx = (x0+x1)/2, my = (y0+y1)/2;
+    if (ppm) S = Math.round(Math.min(side*ppm, maxW || 1e9));
     // draw the background (hand, chain) for that square, then put the board's own view back afterwards
     const keepV = [state.cx, state.cy, vw, vh]; state.cx = mx; state.cy = my; vw = vh = side; drawBack(); [state.cx, state.cy, vw, vh] = keepV;
     const W = S, H = S;
@@ -1955,9 +1958,12 @@ async function beauty(S){
     const full = document.createElement('canvas'); full.width = W; full.height = H; const fx = full.getContext('2d');
     fx.fillStyle = SETS[state.set].bg; fx.fillRect(0,0,W,H); fx.drawImage(im,0,0,W,H);
     const out = full, ox = fx;
-    const g = ox.createRadialGradient(S/2, S*.46, S*.22, S/2, S/2, S*.78);
-    g.addColorStop(0, 'rgba(255,248,240,.06)'); g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,12,10,.38)');
-    ox.fillStyle = g; ox.fillRect(0, 0, S, S);
+    if (!ppm){
+      const g = ox.createRadialGradient(S/2, S*.46, S*.22, S/2, S/2, S*.78);
+      g.addColorStop(0, 'rgba(255,248,240,.06)'); g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(20,12,10,.38)');
+      ox.fillStyle = g; ox.fillRect(0, 0, S, S);
+    }
+    out.side = side;
     return out;
   } finally { sel = keep; render(); }
 }
@@ -2038,6 +2044,182 @@ $('finZip').addEventListener('submit', e=>{
   location.href = (CFG.jewelerUrl || '/pages/find-a-jeweler') + '?zip=' + z;
 });
 // step 3: the design, to show the jeweler
+/* ---------- the jeweler sheet: one PDF with the design, a true-size drawing, every stone, and what the customer wants ---------- */
+const SHEET_PICKS = {reset:'Reset into a piece I own', metal:'Use my own gold or metal', band:'Band details', chain:'A different chain', halo:'Add a halo', engrave:'Engraving', other:'Something else'};
+const SHEET_FOR_JEWELER = {reset:'Reset the stones into a piece the customer already owns (they’ll bring it)', metal:'Customer has gold or metal to melt down: please advise on credit toward the piece',
+  band:'Band details beyond what’s drawn (see notes and photos)', chain:'A different chain from the one drawn (see notes and photos)', halo:'Add a halo', engrave:'Engraving (see notes)', other:'Other changes (see notes and photos)'};
+const SHEET_HINT = {reset:'Bring the piece with you. Your jeweler will check that your stones fit its setting.',
+  metal:'Bring your gold or metal with you. Ask your jeweler whether they can melt it down and how much credit it’s worth toward the piece.'};
+const sheet = ()=> (state.sheet = state.sheet && Array.isArray(state.sheet.picks) ? state.sheet : {picks:[], note:''});
+let jsPhotos = [], sheetCache = null, sheetPrep = 0, pdfBusy = false;
+const jsDlg = $('jsDlg');
+function sheetUI(){
+  const sh = sheet();
+  $('jsChips').querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed', String(sh.picks.includes(b.dataset.k))));
+  const hints = sh.picks.filter(k=>SHEET_HINT[k]).map(k=>SHEET_HINT[k]);
+  $('jsHint').hidden = !hints.length; $('jsHint').textContent = hints.join(' ');
+  if (document.activeElement !== $('jsTxt')) $('jsTxt').value = sh.note || '';
+  $('jsThumbs').innerHTML = jsPhotos.map((p,i)=>`<div class="jsThumb"><img src="${p.url}" alt="Inspiration photo ${i+1}"><button type="button" data-rm="${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('');
+  document.querySelector('.gd-studio .jsAdd').hidden = jsPhotos.length >= 4;
+}
+// the PDF is made ahead of time, so Send can open the phone's share sheet straight away
+function staleSheet(){ sheetCache = null; clearTimeout(sheetPrep); sheetPrep = setTimeout(()=>{ if (!jsDlg.hidden) buildSheet().then(r=>{ sheetCache = r; }).catch(()=>{}); }, 700); }
+$('finSheet').onclick = ()=>{ finDlg.hidden = true; jsDlg.hidden = false; $('jsMsg').textContent = ''; sheetUI(); $('jsX').focus(); staleSheet(); };
+function closeSheet(){ jsDlg.hidden = true; finDlg.hidden = false; $('finSheet').focus(); }
+$('jsX').onclick = closeSheet;
+jsDlg.addEventListener('click', e=>{ if (e.target === jsDlg) closeSheet(); });
+jsDlg.addEventListener('keydown', e=>{ if (e.key === 'Escape'){ e.stopPropagation(); closeSheet(); } });
+$('jsChips').addEventListener('click', e=>{ const b = e.target.closest('[data-k]'); if (!b) return; const sh = sheet(), k = b.dataset.k; sh.picks = sh.picks.includes(k) ? sh.picks.filter(x=>x!==k) : [...sh.picks, k]; sheetUI(); save(); staleSheet(); });
+$('jsTxt').addEventListener('input', ()=>{ sheet().note = $('jsTxt').value.slice(0, 800); save(); staleSheet(); });
+$('jsFile').addEventListener('change', async ()=>{
+  for (const f of [...$('jsFile').files]){
+    if (jsPhotos.length >= 4) break; if (!/^image\//.test(f.type)) continue;
+    const url = URL.createObjectURL(f), im = new Image(); im.src = url;
+    try{ await im.decode(); jsPhotos.push({url, im}); } catch(e){ URL.revokeObjectURL(url); $('jsMsg').textContent = 'That photo couldn’t be opened. Try a JPG or PNG.'; }
+  }
+  $('jsFile').value = ''; sheetUI(); staleSheet();
+});
+$('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); sheetUI(); staleSheet(); $('jsFile').focus(); });
+
+function sheetRows(){
+  const groups = [];
+  state.items.map(i=>({i, s:byId(i.sid)})).filter(o=>o.s).forEach(o=>{ const key = o.s.id + JSON.stringify(cfgOf(o.i)) + (o.i.pr ? 'p' : '') + (stacked() ? 'r'+ringOf(o.i) : ''); const g = groups.find(g=>g.key===key); if (g) g.n++; else groups.push({key, ...o, n:1}); });
+  return groups.map(({i, s, n})=>{
+    const c = cfgOf(i); let how;
+    if (c.hold==='prong'){ const P = outline(s), k = i.pr ? i.pr.length : prongSpots(P, edgeInfo(P), c.n).length; how = `${k} ${c.tip==='claw'?'claw':'round'} prongs, ${prongMM(s,c)} mm${i.pr?', placed as drawn':''}`; }
+    else how = c.hold==='bezel' ? `${c.half?'half':'full'} bezel, ${rimMM(s,c)} mm rim` : 'loose, no setting';
+    return {s, n, ring: stacked() ? ringOf(i)+1 : 0, how};
+  });
+}
+const PG = {w:1275, h:1650, m:96}, PPM_PDF = 150/25.4;
+const SERIF = 'Gloock, Georgia, serif', SANS = '"Instrument Sans", Arial, sans-serif', INK = '#2B1F1B', SUB = '#6E5E57', RULE = '#E6D8CC';
+function newCanvas(){ const c = document.createElement('canvas'); c.width = PG.w; c.height = PG.h; const x = c.getContext('2d'); x.fillStyle = '#FFFDF9'; x.fillRect(0, 0, PG.w, PG.h); x.textBaseline = 'top'; return {c, x}; }
+function txt(x, s, X, Y, font, color, maxW, lh){ x.font = font; x.fillStyle = color; const lines = maxW ? wrapText(x, String(s), maxW) : [String(s)]; lines.forEach((l,k)=>x.fillText(l, X, Y + k*(lh||0))); return Y + lines.length*(lh||0); }
+const linesOf = (x, s, font, maxW)=>{ x.font = font; return wrapText(x, String(s), maxW).length; };
+async function stonePic(s){ try{ const src = String(s.src||'').startsWith('data:') ? s.src : await toData(s.src); const im = new Image(); im.src = src; await im.decode(); return im; } catch(e){ return null; } }
+async function buildSheet(){
+  try{ await Promise.all([document.fonts.load(`40px ${SERIF}`), document.fonts.load(`20px ${SANS}`), document.fonts.load(`600 20px ${SANS}`)]); } catch(e){}
+  const link = SHARE_BASE + await pack(designOf()), sh = sheet(), rows = sheetRows(), spec = specText().split('\n');
+  const get = k=> (spec.find(l=>l.startsWith(k)) || '').slice(k.length);
+  const word = (PIECE[state.set] || 'piece').toLowerCase(), W = PG.w - PG.m*2, BOTTOM = PG.h - 170;
+  const pages = []; let P = null, y = 0;
+  const start = title=>{ if (P) pages.push(P); P = newCanvas(); const x = P.x;
+    txt(x, 'THE GEM DUNBAR · JEWELER SHEET', PG.m, PG.m, `600 19px ${SANS}`, SUB); x.textAlign = 'right';
+    txt(x, new Date().toLocaleDateString('en-US', {month:'long', day:'numeric', year:'numeric'}), PG.w - PG.m, PG.m, `19px ${SANS}`, SUB); x.textAlign = 'left';
+    y = txt(x, title, PG.m, PG.m + 44, `54px ${SERIF}`, INK, W, 62) + 26; };
+  const room = h=>{ if (y + h > BOTTOM) start(`Your ${word}, continued`); };
+  const heading = (t, after = 0)=>{ room(70 + after); P.x.fillStyle = RULE; P.x.fillRect(PG.m, y, W, 2); y += 22; y = txt(P.x, t, PG.m, y, `36px ${SERIF}`, INK) + 44; };
+  start(`Your ${word}`);
+  // the picture, and the piece beside it
+  const pic = await beauty(1080), PS = 500; P.x.drawImage(pic, PG.m, y, PS, PS);
+  const CX = PG.m + PS + 48, CW = W - PS - 48; let cy = y;
+  const field = (label, value)=>{ if (!value) return; cy = txt(P.x, label.toUpperCase(), CX, cy, `600 17px ${SANS}`, SUB) + 26; cy = txt(P.x, value, CX, cy, `25px ${SANS}`, INK, CW, 34) + 22; };
+  field('The piece', get('Piece: ')); field('Metal', get('Metal: '));
+  const ct = rows.reduce((a,r)=>a + (parseFloat(r.s.ct)||0)*r.n, 0), count = rows.reduce((a,r)=>a + r.n, 0);
+  field('Stones', `${count} stone${count>1?'s':''}${ct ? ', ' + ct.toFixed(2) + ' ct in all' : ''}`);
+  field('From The Gem Dunbar', get('Stones from The Gem Dunbar: '));
+  y = Math.max(y + PS, cy) + 40;
+  // every stone
+  heading('The stones', 140);
+  for (const r of rows){
+    const s = r.s, X = PG.m + 140, TW = W - 140;
+    const title = `${r.ring ? 'Ring ' + r.ring + ': ' : ''}${r.n > 1 ? r.n + ' × ' : ''}${s.own ? (s.name || 'Customer’s stone') + ' (customer’s own stone)' : (s.label || s.name)}`;
+    const size = `${s.est ? 'About ' : ''}${s.L} × ${s.W} mm${s.ct ? ' · ' + s.ct + ' ct' : ''}${s.shapeName ? ' · ' + s.shapeName : ''}`;
+    const about = s.own ? 'Measured by the customer. Check before setting.' : [s.nat, 'Treatment: ' + (s.treat || 'not listed'), s.origin ? 'Origin: ' + s.origin : ''].filter(Boolean).join(' · ');
+    const set = 'Setting: ' + r.how;
+    const h = Math.max(116, linesOf(P.x, title, `600 25px ${SANS}`, TW)*34 + (linesOf(P.x, size, `22px ${SANS}`, TW) + linesOf(P.x, about, `22px ${SANS}`, TW) + linesOf(P.x, set, `22px ${SANS}`, TW))*31 + 8);
+    room(h + 28);
+    P.x.fillStyle = '#F3E9DF'; P.x.fillRect(PG.m, y, 116, 116);
+    const im = await stonePic(s);
+    if (im){ const k = Math.min(100/im.width, 100/im.height); P.x.drawImage(im, PG.m + 58 - im.width*k/2, y + 58 - im.height*k/2, im.width*k, im.height*k); }
+    let ty = txt(P.x, title, X, y, `600 25px ${SANS}`, INK, TW, 34);
+    ty = txt(P.x, size, X, ty, `22px ${SANS}`, INK, TW, 31); ty = txt(P.x, about, X, ty, `22px ${SANS}`, SUB, TW, 31); txt(P.x, set, X, ty, `22px ${SANS}`, INK, TW, 31);
+    y += h + 28;
+  }
+  // what the customer wants
+  heading('What I’d like', 120);
+  const wants = sh.picks.map(k=>'• ' + SHEET_FOR_JEWELER[k]);
+  if (!wants.length && !sh.note) wants.push('Make it as drawn.');
+  for (const w of wants){ room(linesOf(P.x, w, `24px ${SANS}`, W)*34); y = txt(P.x, w, PG.m, y, `24px ${SANS}`, INK, W, 34) + 8; }
+  if (sh.note){ const n = `“${sh.note.trim()}”`; room(linesOf(P.x, n, `italic 24px ${SANS}`, W)*34 + 10); y = txt(P.x, n, PG.m, y + 10, `italic 24px ${SANS}`, INK, W, 34) + 8; }
+  y += 30;
+  // the true-size drawing: print at 100% and it's life size
+  const drawing = await beauty(0, PPM_PDF, 980), k = drawing.width / (drawing.side*PPM_PDF);
+  heading('True-size drawing', drawing.height + 120);
+  y = txt(P.x, k < .999 ? 'Shrunk to fit the page, so not actual size. The bar shows 20 mm at this scale.' : 'Print at 100% (Actual size). The bar should measure 20 mm on paper.', PG.m, y, `22px ${SANS}`, SUB, W, 31) + 18;
+  P.x.drawImage(drawing, PG.m, y, drawing.width, drawing.height); y += drawing.height + 20;
+  const bar = 20*PPM_PDF*k; P.x.fillStyle = INK; P.x.fillRect(PG.m, y + 8, bar, 3); P.x.fillRect(PG.m, y, 3, 19); P.x.fillRect(PG.m + bar - 3, y, 3, 19);
+  txt(P.x, '20 mm', PG.m + bar + 14, y, `20px ${SANS}`, INK); y += 60;
+  // inspiration photos
+  if (jsPhotos.length){
+    heading('Inspiration', 380);
+    const cw = (W - 24)/2; let col = 0, rowH = 0;
+    for (const p of jsPhotos){
+      const kk = Math.min(cw/p.im.width, 420/p.im.height), w = p.im.width*kk, h = p.im.height*kk;
+      if (col === 0) room(h);
+      P.x.drawImage(p.im, PG.m + col*(cw + 24) + (cw - w)/2, y, w, h); rowH = Math.max(rowH, h);
+      if (col === 1){ y += rowH + 24; rowH = 0; } col = 1 - col;
+    }
+    y += rowH;
+  }
+  pages.push(P);
+  // footers: a tappable link back to the design, the fine print, page numbers
+  pages.forEach((pg, i)=>{
+    const x = pg.x, fy = PG.h - 130; x.fillStyle = RULE; x.fillRect(PG.m, fy, W, 2);
+    x.font = `600 21px ${SANS}`; const t = 'Open this design online ›'; x.fillStyle = '#9A3B2E'; x.fillText(t, PG.m, fy + 22); const tw = x.measureText(t).width; x.fillRect(PG.m, fy + 47, tw, 2);
+    pg.link = [PG.m - 6, fy + 14, PG.m + tw + 6, fy + 56];
+    txt(x, 'Sizes come from The Gem Dunbar Studio. The jeweler confirms final measurements before making the piece.', PG.m, fy + 66, `18px ${SANS}`, SUB, W - 140, 25);
+    x.textAlign = 'right'; txt(x, `Page ${i+1} of ${pages.length}`, PG.w - PG.m, fy + 24, `18px ${SANS}`, SUB); x.textAlign = 'left';
+  });
+  return {blob: await makePDF(pages, link), link};
+}
+// a plain PDF: one full-page picture per page, plus the link
+async function makePDF(pages, link){
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const put = d=>{ const b = typeof d === 'string' ? enc.encode(d) : d; parts.push(b); len += b.length; };
+  const obj = (n, body)=>{ offs[n] = len; put(`${n} 0 obj\n`); body(); put('\nendobj\n'); };
+  const kk = 612/PG.w, N = pages.length, uri = link.replace(/[\\()]/g, m=>'\\' + m);
+  put('%PDF-1.4\n'); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, ()=>put('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, ()=>put(`<< /Type /Pages /Kids [${pages.map((_,i)=>`${3+4*i} 0 R`).join(' ')}] /Count ${N} >>`));
+  for (let i = 0; i < N; i++){
+    const pg = pages[i], b = 3 + 4*i, blob = await new Promise(r=>pg.c.toBlob(r, 'image/jpeg', .9)), jpg = new Uint8Array(await blob.arrayBuffer()), cs = 'q 612 0 0 792 0 0 cm /Im0 Do Q', r = pg.link;
+    obj(b, ()=>put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${b+2} 0 R >> >> /Contents ${b+1} 0 R /Annots [${b+3} 0 R] >>`));
+    obj(b+1, ()=>put(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(b+2, ()=>{ put(`<< /Type /XObject /Subtype /Image /Width ${pg.c.width} /Height ${pg.c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); put(jpg); put('\nendstream'); });
+    obj(b+3, ()=>put(`<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${(r[0]*kk).toFixed(1)} ${(792 - r[3]*kk).toFixed(1)} ${(r[2]*kk).toFixed(1)} ${(792 - r[1]*kk).toFixed(1)}] /A << /S /URI /URI (${uri}) >> >>`));
+  }
+  const xref = len;
+  put(`xref\n0 ${3 + 4*N}\n0000000000 65535 f \n`);
+  for (let n = 1; n < 3 + 4*N; n++) put(String(offs[n]).padStart(10, '0') + ' 00000 n \n');
+  put(`trailer\n<< /Size ${3 + 4*N} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, {type:'application/pdf'});
+}
+const sheetName = ()=> `Gem-Dunbar-${(PIECE[state.set] || 'design').toLowerCase()}-jeweler-sheet.pdf`;
+function saveFile(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 60000); }
+async function readySheet(){ if (sheetCache) return sheetCache; $('jsMsg').textContent = 'Making your sheet…'; sheetCache = await buildSheet(); $('jsMsg').textContent = ''; return sheetCache; }
+$('jsPdf').onclick = async ()=>{
+  if (pdfBusy) return; pdfBusy = true;
+  try{ const {blob} = await readySheet(); saveFile(blob, sheetName()); $('jsMsg').textContent = 'Saved. Look in your Downloads (or Files on a phone).'; track('studio_sheet_saved', {piece: state.set}); }
+  catch(e){ console.error(e); $('jsMsg').textContent = 'Couldn’t make the PDF. Please try again.'; }
+  finally{ pdfBusy = false; }
+};
+$('jsSend').onclick = async ()=>{
+  if (pdfBusy) return; pdfBusy = true;
+  try{
+    const {blob, link} = await readySheet(), file = new File([blob], sheetName(), {type:'application/pdf'});
+    const text = 'Hi! I’d like to have a piece made. My design, a true-size drawing and the stone details are in the attached PDF. The design online: ' + link;
+    track('studio_sheet_sent', {piece: state.set});
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file], title:'My jewelry design', text}); } catch(e){ if (e.name !== 'AbortError') throw e; }
+    } else {
+      saveFile(blob, sheetName());
+      location.href = 'mailto:?subject=' + encodeURIComponent('A piece I’d like made') + '&body=' + encodeURIComponent((text + '\n\n' + specText()).slice(0, 1500));
+      $('jsMsg').textContent = 'Your PDF is saved. Attach it to the email that just opened.';
+    }
+  } catch(e){ console.error(e); $('jsMsg').textContent = 'Couldn’t make the PDF. Please try again.'; }
+  finally{ pdfBusy = false; }
+};
 $('finLink').onclick = async ()=>{
   const u = SHARE_BASE + await pack(designOf());
   try{ await navigator.clipboard.writeText(u); $('finMsg').textContent = 'Design link copied. Send it to your jeweler with the picture.'; }
