@@ -1228,8 +1228,9 @@ function zoomAt(f, mx, my){ // zoom by f, keeping the point under the cursor sti
 $('snap').addEventListener('change',()=>{ state.snap=$('snap').checked; save(); });
 $('showGrid').addEventListener('change',()=>{ state.grid=$('showGrid').checked; drawGrid(); save(); });
 // bezels need the stone image loaded first
-addEventListener('load', ()=>render());
-STONES.forEach(s=>img(s).addEventListener('load',()=>{ outlines.delete(s.id); if (state.items.some(i=>i.sid===s.id)) render(); }));
+if (document.readyState === 'complete') setTimeout(()=>render(), 0); else addEventListener('load', ()=>render());
+// stones in the design load now; the rest load once the Studio is on screen (below)
+state.items.forEach(i=>{ const s = STONES.find(x=>x.id===i.sid); if (s) img(s).addEventListener('load', ()=>{ outlines.delete(s.id); render(); }); });
 
 /* ---------- saved layouts (this browser only) ---------- */
 const LS = 'gem-dunbar-layouts';

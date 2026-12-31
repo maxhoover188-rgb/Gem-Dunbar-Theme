@@ -595,7 +595,20 @@
 ]</script>
 {%- assign gd_try = routes.root_url | append: '/pages/try-it-on' | replace: '//', '/' -%}
 <script type="application/json" id="gd-studio-config">{"tryUrl":{{ gd_try | json }},"dropOpens":{{ settings.drop_opens | json }},"jewelerUrl":"/pages/find-a-jeweler","jewelersJs":{{ 'jewelers.js' | asset_url | json }},"showUnconfirmed":{{ settings.show_unconfirmed | json }},"cartUrl":{{ routes.cart_url | json }},"cartAdd":{{ routes.cart_add_url | append: ".js" | json }}}</script>
-<script src="{{ 'studio-app.js' | asset_url }}" defer></script>
+<link rel="prefetch" href="{{ 'studio-app.js' | asset_url }}" as="script">
+<script>
+/* The app starts only when it's needed (scrolled near, Start tapped, or a design link), so the top of the page stays quick to tap */
+(function(){
+  var src = {{ 'studio-app.js' | asset_url | json }}, done = false;
+  function go(){ if (done) return; done = true; var s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
+  if (/^#(d|js)=/.test(location.hash) || /[?&]stone=/.test(location.search)) return go();
+  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-go], a[href="#app"]')) go(); }, true);
+  var el = document.getElementById('app');
+  if (!el || !('IntersectionObserver' in window)) return addEventListener('load', go);
+  var io = new IntersectionObserver(function(es){ for (var i = 0; i < es.length; i++) if (es[i].isIntersecting){ io.disconnect(); go(); return; } }, {rootMargin: '300px'});
+  io.observe(el);
+})();
+</script>
 {%- endif -%}
 {% schema %}
 {

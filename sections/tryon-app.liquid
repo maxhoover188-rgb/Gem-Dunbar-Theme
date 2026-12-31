@@ -322,7 +322,20 @@
   {%- endif -%}
 {%- endfor -%}
 ]</script>
-<script src="{{ 'tryon-app.js' | asset_url }}" defer></script>
+<link rel="prefetch" href="{{ 'tryon-app.js' | asset_url }}" as="script">
+<script>
+/* The app starts only when it's needed (scrolled near, Start tapped, or a design link), so the top of the page stays quick to tap */
+(function(){
+  var src = {{ 'tryon-app.js' | asset_url | json }}, done = false;
+  function go(){ if (done) return; done = true; var s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
+  if (/^#(s=|d=|stone-)/.test(location.hash) || /[?&]stone=/.test(location.search)) return go();
+  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-go], a[href="#app"]')) go(); }, true);
+  var el = document.getElementById('app');
+  if (!el || !('IntersectionObserver' in window)) return addEventListener('load', go);
+  var io = new IntersectionObserver(function(es){ for (var i = 0; i < es.length; i++) if (es[i].isIntersecting){ io.disconnect(); go(); return; } }, {rootMargin: '300px'});
+  io.observe(el);
+})();
+</script>
 {%- endif -%}
 {% schema %}
 {
