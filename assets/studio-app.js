@@ -2107,7 +2107,7 @@ function sheetUI(){
 }
 // the PDF is made ahead of time, so Send can open the phone's share sheet straight away
 function staleSheet(){ sheetCache = null; clearTimeout(sheetPrep); sheetPrep = setTimeout(()=>{ if (!jsDlg.hidden) buildSheet().then(r=>{ sheetCache = r; }).catch(()=>{}); }, 700); }
-$('finSheet').onclick = async ()=>{ finDlg.hidden = true; jsDlg.hidden = false; $('jsMsg').textContent = ''; sheetUI(); $('jsX').focus(); await loadSheetPhotos(); sheetUI(); staleSheet(); };
+$('finSheet').onclick = async ()=>{ finDlg.hidden = true; jsDlg.hidden = false; $('jsMsg').textContent = ''; sheetUI(); $('jsX').focus(); await restorePhotos(); await loadSheetPhotos(); sheetUI(); staleSheet(); };
 function closeSheet(){ jsDlg.hidden = true; finDlg.hidden = false; $('finSheet').focus(); }
 $('jsX').onclick = closeSheet;
 jsDlg.addEventListener('click', e=>{ if (e.target === jsDlg) closeSheet(); });
@@ -2120,9 +2120,9 @@ $('jsFile').addEventListener('change', async ()=>{
     const url = URL.createObjectURL(f), im = new Image(); im.src = url;
     try{ await im.decode(); jsPhotos.push({url, im}); } catch(e){ URL.revokeObjectURL(url); $('jsMsg').textContent = 'That photo couldn’t be opened. Try a JPG or PNG.'; }
   }
-  $('jsFile').value = ''; sheetUI(); staleSheet();
+  $('jsFile').value = ''; sheetUI(); staleSheet(); storePhotos();
 });
-$('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); if (!p.cloud) URL.revokeObjectURL(p.url); keepPhotoLinks(); sheetUI(); staleSheet(); $('jsFile').focus(); });
+$('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); if (!p.cloud && !p.local) URL.revokeObjectURL(p.url); keepPhotoLinks(); sheetUI(); staleSheet(); storePhotos(); $('jsFile').focus(); });
 /* ---------- inspiration photos online: uploaded when a sheet is sent to a jeweler, so the sheet's link can show them ---------- */
 const CLOUD = {name:'b5qz7gnd', presets:['Jeweler-sheets', 'jeweler-sheets']};
 function keepPhotoLinks(){ const sh = sheet(), on = jsPhotos.filter(p=>p.cloud).map(p=>p.cloud); if (on.length) sh.photos = on; else delete sh.photos; save(); }
@@ -2154,7 +2154,26 @@ async function uploadPhotos(){
     }
     if (!done) ok = false;
   }
-  keepPhotoLinks(); sheetCache = null; return ok;
+  keepPhotoLinks(); sheetCache = null; storePhotos(); return ok;
+}
+/* the shopper's photos also stay on their own device (shrunk), so a PDF they download later always has the real pictures */
+const idb = ()=> new Promise((ok, no)=>{ const r = indexedDB.open('gem-dunbar', 1); r.onupgradeneeded = ()=> r.result.createObjectStore('kv'); r.onsuccess = ()=> ok(r.result); r.onerror = ()=> no(r.error); });
+async function idbSet(k, v){ try{ const d = await idb(); await new Promise(ok=>{ const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch(e){} }
+async function idbGet(k){ try{ const d = await idb(); return await new Promise(ok=>{ const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = ()=> ok(q.result); q.onerror = ()=> ok(null); }); } catch(e){ return null; } }
+async function storePhotos(){
+  const out = [];
+  for (const p of jsPhotos){ if (!p.im) continue; if (!p.local){ const b = await shrinkPhoto(p.im); p.local = b; } out.push({blob: p.local, cloud: p.cloud || ''}); }
+  idbSet('sheet-photos', out);
+}
+async function restorePhotos(){
+  if (jsPhotos.some(p=>!p.cloud || p.im)) return;   // this session's photos are already here
+  const saved = await idbGet('sheet-photos'); if (!Array.isArray(saved)) return;
+  for (const s of saved.slice(0, 4)){
+    if (!(s.blob instanceof Blob)) continue;
+    const url = URL.createObjectURL(s.blob), im = new Image(); im.src = url;
+    try{ await im.decode(); const had = s.cloud ? jsPhotos.findIndex(p=>p.cloud === s.cloud) : -1;
+      if (had >= 0) jsPhotos[had] = {url, im, cloud:s.cloud, local:s.blob}; else jsPhotos.push({url, im, local:s.blob, ...(s.cloud ? {cloud:s.cloud} : {})}); } catch(e){ URL.revokeObjectURL(url); }
+  }
 }
 const SHEET_BASE = location.origin + location.pathname + '#js=';
 /* ---------- the jeweler's view: a sheet link opens the whole sheet here, with a PDF to download ---------- */
