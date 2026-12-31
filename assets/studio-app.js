@@ -1276,9 +1276,16 @@ function start(d){
   if (s && !state.items.some(i=>i.sid===s.id)) add(s);
   else if (sp && !s) $('sumDetail').textContent = 'That stone isn’t in the shop right now';
   // a shared design link (#d=...) opens that exact layout
-  const dm = /^#(d|js)=([zj][\w-]+)$/.exec(location.hash);
-  if (dm) unpack(dm[2]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1})); load({...state, ...d}); if (dm[1] === 'js') openJewelerView(); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
+  openFromHash();
 }
+// a design link (#d=...) or a jeweler sheet link (#js=...); also when the page is already open and only the link's end changes
+function openFromHash(){
+  const dm = /^#(d|js)=([zj][\w-]+)$/.exec(location.hash); if (!dm) return;
+  unpack(dm[2]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1}));
+    if (dm[1] === 'js'){ jsPhotos = []; sheetCache = null; }
+    load({...state, ...d}); if (dm[1] === 'js') openJewelerView(); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
+}
+addEventListener('hashchange', openFromHash);
 /* ---------- share a design: a link that rebuilds this exact layout, plus a spec a jeweler can quote from ---------- */
 const SHARE_BASE = location.origin + location.pathname + '#d=';
 const b64u = bytes=>{ let s=''; bytes.forEach(c=>s+=String.fromCharCode(c)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
