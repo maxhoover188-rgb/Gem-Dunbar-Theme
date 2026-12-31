@@ -2131,7 +2131,7 @@ $('jsFile').addEventListener('change', async ()=>{
 });
 $('jsThumbs').addEventListener('click', e=>{ const b = e.target.closest('[data-rm]'); if (!b) return; const [p] = jsPhotos.splice(+b.dataset.rm, 1); if (!p.cloud && !p.local) URL.revokeObjectURL(p.url); keepPhotoLinks(); sheetUI(); staleSheet(); storePhotos(); $('jsFile').focus(); });
 /* ---------- inspiration photos online: uploaded when a sheet is sent to a jeweler, so the sheet's link can show them ---------- */
-const CLOUD = {name:'b5qz7gnd', presets:['Jeweler-sheets', 'jeweler-sheets']};
+const CLOUD = {name:'b5qz7gnd', presets:['Jeweler Sheets', 'Jeweler-sheets', 'jeweler-sheets']};
 function keepPhotoLinks(){ const sh = sheet(), on = jsPhotos.filter(p=>p.cloud).map(p=>p.cloud); if (on.length) sh.photos = on; else delete sh.photos; save(); }
 // photos already online (from a saved design or a sheet link) come back into the sheet
 async function loadSheetPhotos(){
