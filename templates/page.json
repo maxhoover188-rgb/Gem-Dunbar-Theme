@@ -6,7 +6,8 @@
     "try": { "type": "page-design", "settings": { "tool": "try" } },
     "tryon_app": { "type": "tryon-app", "settings": {} },
     "jeweler": { "type": "page-jeweler", "settings": {} },
-    "work": { "type": "page-work", "settings": {} }
+    "work": { "type": "page-work", "settings": {} },
+    "past": { "type": "past-drops", "settings": {} }
   },
-  "order": ["main", "studio", "studio_app", "try", "tryon_app", "jeweler", "work"]
+  "order": ["main", "studio", "studio_app", "try", "tryon_app", "jeweler", "work", "past"]
 }

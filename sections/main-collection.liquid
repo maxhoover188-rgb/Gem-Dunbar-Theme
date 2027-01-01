@@ -7,7 +7,92 @@
   if settings.drop_collection != blank and collection.handle == settings.drop_collection.handle
     assign is_drop = true
   endif
+  assign is_past = false
+  if collection.metafields.custom.drop_number != blank and is_drop == false and is_tray == false
+    assign is_past = true
+  endif
 -%}
+{%- if is_past -%}
+{%- liquid
+  assign dn = collection.metafields.custom.drop_number.value
+  assign ids = ','
+  assign sold = 0
+  for p in collection.products
+    assign ids = ids | append: p.id | append: ','
+    unless p.available
+      assign sold = sold | plus: 1
+    endunless
+  endfor
+  assign pieces = 0
+  for piece in shop.metaobjects.finished_piece.values
+    assign sp = piece.stone.value
+    if sp
+      assign key = ',' | append: sp.id | append: ','
+      if ids contains key
+        assign pieces = pieces | plus: 1
+      endif
+    endif
+  endfor
+-%}
+<section class="page-top">
+  <div class="wrap">
+    {%- render 'shop-switch', current: 'past' -%}
+    <p style="margin:34px 0 0"><a class="link" href="/pages/past-drops">&larr; All past drops</a></p>
+    <h1 class="h-page" style="margin-top:14px">Drop {% if dn < 10 %}0{% endif %}{{ dn }}<span class="dropSub">{{ collection.metafields.custom.drop_label.value | default: collection.title }}</span></h1>
+    <p class="lede" style="margin:14px 0 0">{{ collection.products_count }} stone{% if collection.products_count != 1 %}s{% endif %} · {% if sold == collection.products_count and sold > 0 %}all sold{% else %}{{ sold }} sold{% endif %}{% if collection.metafields.custom.sold_out_note != blank %} · {{ collection.metafields.custom.sold_out_note.value }}{% endif %}</p>
+    {%- if collection.description != blank -%}<div class="lede" style="margin-top:12px">{{ collection.description }}</div>{%- endif -%}
+    <div class="dropTabs" role="tablist" aria-label="This drop">
+      <button type="button" role="tab" id="tab-stones" aria-controls="pane-stones" aria-selected="true">The stones <span>{{ collection.products_count }}</span></button>
+      <button type="button" role="tab" id="tab-made" aria-controls="pane-made" aria-selected="false">How they turned out <span>{{ pieces }}</span></button>
+    </div>
+  </div>
+</section>
+<section style="padding-bottom:80px">
+  <div class="wrap">
+    <div id="pane-stones" role="tabpanel" aria-labelledby="tab-stones">
+      <div class="grid" data-grid>
+        {%- paginate collection.products by 250 -%}
+          {%- for product in collection.products -%}{%- render 'stone-card', product: product -%}{%- endfor -%}
+        {%- endpaginate -%}
+      </div>
+    </div>
+    <div id="pane-made" role="tabpanel" aria-labelledby="tab-made" hidden>
+      {%- if pieces > 0 -%}
+        <div class="made">
+          {%- for piece in shop.metaobjects.finished_piece.values -%}
+            {%- assign sp = piece.stone.value -%}
+            {%- if sp -%}{%- assign key = ',' | append: sp.id | append: ',' -%}{%- if ids contains key -%}
+              <figure class="madeCard">
+                {%- if piece.photo.value -%}{{ piece.photo.value | image_url: width: 900 | image_tag: loading: 'lazy', alt: piece.caption.value | default: sp.title, sizes: '(max-width: 700px) 92vw, 400px' }}{%- endif -%}
+                <figcaption>
+                  {%- if piece.caption != blank -%}<strong>{{ piece.caption.value }}</strong>{%- endif -%}
+                  <a class="link" href="{{ sp.url }}">{% assign sno = sp.metafields.custom.stone_number.value %}{% if sno != blank %}Stone #{{ sno }}, {% endif %}{{ sp.title }}</a>
+                  {%- if piece.jeweler != blank -%}<span>Set by {{ piece.jeweler.value }}</span>{%- endif -%}
+                  {%- if piece.studio.value == true -%}<em>Designed in The Studio</em>{%- endif -%}
+                </figcaption>
+              </figure>
+            {%- endif -%}{%- endif -%}
+          {%- endfor -%}
+        </div>
+      {%- else -%}
+        <div class="dropsEmpty">
+          <h2 class="h-section">Finished pieces coming soon</h2>
+          <p>When people have their stones from this drop set, we'll show them here. Made something? Send us a photo.</p>
+          <p><a class="btn" href="/pages/contact">Send us your piece</a></p>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</section>
+<script>
+(function(){
+  var tabs = document.querySelectorAll('.dropTabs [role=tab]');
+  function show(t){ tabs.forEach(function(x){ var on = x === t; x.setAttribute('aria-selected', on); document.getElementById(x.getAttribute('aria-controls')).hidden = !on; }); }
+  tabs.forEach(function(t){ t.addEventListener('click', function(){ show(t); history.replaceState(null, '', t.id === 'tab-made' ? '#made' : location.pathname + location.search); }); });
+  if (location.hash === '#made') show(document.getElementById('tab-made'));
+})();
+</script>
+{%- else -%}
 <section class="page-top">
   <div class="wrap">
     {%- if is_tray -%}{%- render 'shop-switch', current: 'tray' -%}{%- elsif is_drop -%}{%- render 'shop-switch', current: 'drop' -%}{%- endif -%}
@@ -41,6 +126,7 @@
   </div>
 </section>
 
+{%- endif -%}
 {% schema %}
 { "name": "Collection", "settings": [] }
 {% endschema %}

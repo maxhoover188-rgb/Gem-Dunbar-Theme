@@ -230,3 +230,33 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; letter-spacing: -0.0
   .line > :last-child { grid-column: 2; }
 }
 .is-cut { mix-blend-mode: normal !important; filter: none !important; }
+
+/* past drops */
+.drops { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; }
+.dropCard { display: grid; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--ink); touch-action: manipulation; }
+.dropCard__img { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; background: var(--pink); border-bottom: 1px solid var(--ink); }
+.dropCard__img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s ease; }
+@media (hover: hover) { .dropCard:hover .dropCard__img img { transform: scale(1.03); } }
+.dropCard__no { position: absolute; left: 14px; top: 14px; padding: 6px 12px; background: var(--ink); color: var(--paper); font-weight: 700; font-size: 15px; letter-spacing: .04em; }
+.dropCard__body { display: grid; gap: 6px; padding: 18px 20px 20px; }
+.dropCard__body strong { font-family: var(--display, Georgia, serif); font-weight: 400; font-size: 26px; line-height: 1.1; }
+.dropCard__body span { color: var(--brown); font-size: 15px; }
+.dropCard__body em { font-style: normal; font-weight: 600; font-size: 15px; }
+.dropCard__body .link { margin-top: 6px; color: var(--ink); }
+.dropsEmpty { padding: 32px; background: var(--card); border: 1px solid var(--line); max-width: 640px; }
+.dropsEmpty p { color: var(--brown); }
+.dropSub { display: block; margin-top: 6px; font-size: .45em; color: var(--brown); }
+.dropTabs { display: inline-grid; grid-template-columns: 1fr 1fr; margin-top: 30px; border: 1px solid var(--ink); }
+.dropTabs button { min-height: 52px; padding: 0 20px; border: 0; background: rgba(255,255,255,.5); color: var(--ink); font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; touch-action: manipulation; }
+.dropTabs button span { display: inline-block; margin-left: 6px; font-weight: 400; opacity: .7; }
+.dropTabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+@media (max-width: 520px) { .dropTabs { display: grid; width: 100%; } .dropTabs button { padding: 0 10px; font-size: 15px; } }
+.made { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px; }
+.madeCard { margin: 0; background: var(--card); border: 1px solid var(--line); }
+.madeCard img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.madeCard figcaption { display: grid; gap: 4px; padding: 14px 16px 18px; font-size: 15px; }
+.madeCard figcaption strong { font-size: 17px; }
+.madeCard figcaption span { color: var(--brown); }
+.madeCard figcaption em { font-style: normal; font-size: 13px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+.subbar [aria-current="page"] { font-weight: 700; }
+.switch:not(:has(a[aria-current="page"])) .sw-pill { opacity: 0; }

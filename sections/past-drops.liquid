@@ -1,0 +1,77 @@
+{%- comment -%}
+  Past drops: every drop collection that has a drop number (collection metafield custom.drop_number), newest first.
+  Shows only on the page with handle 'past-drops'. Each card opens that drop's collection page.
+{%- endcomment -%}
+{%- if page.handle == 'past-drops' -%}
+{%- liquid
+  assign now_drop = ''
+  if settings.drop_collection != blank
+    assign now_drop = settings.drop_collection.handle
+  endif
+  assign shown = 0
+-%}
+<section class="page-top">
+  <div class="wrap">
+    {%- render 'shop-switch', current: 'past' -%}
+    <h1 class="h-page" style="margin-top:40px">{{ section.settings.title }}</h1>
+    <p class="lede" style="margin:18px 0 0">{{ section.settings.intro }}</p>
+  </div>
+</section>
+<section style="padding-bottom:80px">
+  <div class="wrap">
+    <div class="drops">
+      {%- for i in (1..120) reversed -%}
+        {%- for c in collections -%}
+          {%- assign dn = c.metafields.custom.drop_number.value -%}
+          {%- if dn == i and c.handle != now_drop -%}
+            {%- liquid
+              assign shown = shown | plus: 1
+              assign sold = 0
+              for p in c.products
+                unless p.available
+                  assign sold = sold | plus: 1
+                endunless
+              endfor
+              assign cover = c.image | default: c.products.first.featured_image
+            -%}
+            <a class="dropCard" href="{{ c.url }}">
+              <span class="dropCard__img">
+                {%- if cover -%}{{ cover | image_url: width: 900 | image_tag: loading: 'lazy', alt: c.title, sizes: '(max-width: 700px) 92vw, 440px' }}{%- endif -%}
+                <span class="dropCard__no">Drop {% if i < 10 %}0{% endif %}{{ i }}</span>
+              </span>
+              <span class="dropCard__body">
+                <strong>{{ c.metafields.custom.drop_label.value | default: c.title }}</strong>
+                <span>{{ c.products_count }} stone{% if c.products_count != 1 %}s{% endif %} · {% if sold == c.products_count and sold > 0 %}all sold{% else %}{{ sold }} sold{% endif %}</span>
+                {%- if c.metafields.custom.sold_out_note != blank -%}<em>{{ c.metafields.custom.sold_out_note.value }}</em>{%- endif -%}
+                <span class="link">See the stones and how they turned out</span>
+              </span>
+            </a>
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+    </div>
+    {%- if shown == 0 -%}
+      <div class="dropsEmpty">
+        <h2 class="h-section">{{ section.settings.empty_title }}</h2>
+        <p>{{ section.settings.empty_text }}</p>
+        <p><a class="btn" href="/pages/drop-dates">See drop dates</a></p>
+      </div>
+    {%- endif -%}
+    <div style="margin-top:56px;max-width:520px">
+      <h2 class="h-small">Hear about the next drop</h2>
+      {%- render 'signup', tag: 'notify-drop', form_id: 'past-drops-signup', button: 'Tell me', done: "You're on the list.", fine: 'One email before each drop.' -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}
+{% schema %}
+{
+  "name": "Past drops",
+  "settings": [
+    { "type": "text", "id": "title", "label": "Heading", "default": "Past drops" },
+    { "type": "textarea", "id": "intro", "label": "Intro", "default": "Every drop we've done, and the pieces people made from them." },
+    { "type": "text", "id": "empty_title", "label": "Heading before the first drop", "default": "Our first drop is coming" },
+    { "type": "textarea", "id": "empty_text", "label": "Text before the first drop", "default": "Once it's done, it lives here: every stone, what it sold for, and the finished pieces people had made." }
+  ]
+}
+{% endschema %}

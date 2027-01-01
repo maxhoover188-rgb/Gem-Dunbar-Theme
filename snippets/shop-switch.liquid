@@ -8,5 +8,6 @@
   <p style="margin:0;font-size:15px" data-next-drop>
     <a class="link" href="/pages/drop-dates" style="color:var(--ink)">Next drop {{ settings.drop_opens | slice: 0, 10 | append: 'T12:00:00Z' | date: '%b %-d' }}</a>
     · <a class="link" href="/pages/drop-dates" style="color:var(--ink)">All drop dates</a>
+    · <a class="link" href="/pages/past-drops" style="color:var(--ink)"{% if current == 'past' %} aria-current="page"{% endif %}>Past drops</a>
   </p>
 </div>
