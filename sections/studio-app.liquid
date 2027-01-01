@@ -277,6 +277,12 @@
 .gd-studio .boardSet .row2{margin:0 0 12px}
 .gd-studio.fullMode .stepLbl{display:none}
 .gd-studio .lib h2{display:none}
+.gd-studio .libHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gd-studio .libHead .stepLbl{margin-bottom:10px}
+.gd-studio .libTog{display:none;flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--ink);background:transparent;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer;margin-bottom:10px;touch-action:manipulation}
+@media (max-width:860px){ .gd-studio .libTog{display:inline-flex;align-items:center} .gd-studio .lib.closed .libHead .stepLbl,.gd-studio .lib.closed .libTog{margin-bottom:0} }
+.gd-studio.fullMode .libTog{display:none}
+.gd-studio.fullMode #libBody{display:block!important}
 @media (max-width:600px){
   .gd-studio .tool{padding:0 10px;font-size:14px;gap:4px}
   .gd-studio .tools{gap:5px;left:8px;top:8px;max-width:calc(100% - 16px)}
@@ -421,18 +427,21 @@
   </div>
 </section>
 <aside class="lib" aria-label="Stones">
-  <p class="stepLbl" id="gdStep2"><b>2</b> Add stones: tap one to place it</p>
+  <div class="libHead"><p class="stepLbl" id="gdStep2"><b>2</b> Add stones: tap one to place it</p><button type="button" class="libTog" id="libTog" aria-expanded="true" aria-controls="libBody">Hide list</button></div>
+  <div id="libBody">
   <h2>Stones</h2>
   <input type="search" id="q" placeholder="Search: sapphire, pink, green…" aria-label="Search stones">
   <div class="filters" role="group" aria-label="Show">
     <button type="button" data-f="all" aria-pressed="true">All</button>
     <button type="button" data-f="drop" aria-pressed="false">The Drop</button>
     <button type="button" data-f="tray" aria-pressed="false">The Tray</button>
+    <button type="button" data-f="sold" aria-pressed="false">Sold</button>
     <button type="button" data-f="mine" aria-pressed="false">My Stones</button>
   </div>
   <button type="button" class="addOwn" id="addOwn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add your own stone</button>
   <div class="list" id="list"></div>
-  <p class="note">The Drop is this month’s stones. The Tray holds stones left from earlier drops. Sizes marked “about” are estimates until each stone is measured.</p>
+  <p class="note">The Drop is this month’s stones. The Tray holds stones left from earlier drops. Sizes marked “about” are estimates until each stone is measured. Sold stones stay here so your designs still work.</p>
+  </div>
 </aside>
 </div>
 <div class="dlg" id="jvDlg" hidden role="dialog" aria-modal="true" aria-labelledby="jvT">
@@ -605,13 +614,17 @@
 {%- assign gd_seen = ',' -%}
 {%- assign gd_first = true -%}
 <script type="application/json" id="gd-studio-data">[
-{%- for gd_pass in (1..2) -%}
+{%- for gd_pass in (1..3) -%}
   {%- if gd_pass == 1 -%}
     {%- assign gd_col = settings.drop_collection -%}
     {%- assign gd_from = 'drop' -%}
   {%- else -%}
     {%- assign gd_col = settings.tray_collection -%}
     {%- assign gd_from = 'tray' -%}
+  {%- endif -%}
+  {%- if gd_pass == 3 -%}
+    {%- assign gd_col = settings.past_collection -%}
+    {%- assign gd_from = 'past' -%}
   {%- endif -%}
   {%- if gd_col != blank -%}
     {%- for gd_p in gd_col.products -%}

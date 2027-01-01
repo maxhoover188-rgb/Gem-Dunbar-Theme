@@ -51,8 +51,8 @@ function shopStones(id){
     let mm = parseMM(p.size_mm), est = false;
     if (!mm){ est = true; mm = ct > 0 ? fromCarat(ct/count, shape, `${p.kind || ''} ${title}`) : [8, 6]; }
     out.push({ n, name:title, ct: ct > 0 ? ct.toFixed(2) : '', cents: +p.cents || 0, price: (+p.cents || 0)/100, priceText: p.price || '',
-      L:+mm[0], W:+mm[1], est, pair: count > 1, count, from: p.from === 'tray' ? 'tray' : 'drop', img: absUrl(p.image) || NO_IMG,
-      url: p.url || '', treat: String(p.treatment || ''), origin: String(p.origin || ''), nat: String(p.nat || ''), shapeName: String(p.shape || ''), available: p.available !== false, kind: String(p.kind || ''), shape, aspect: +p.aspect || 1, vid: p.vid || null });
+      L:+mm[0], W:+mm[1], est, pair: count > 1, count, from: p.from === 'tray' ? 'tray' : p.from === 'past' ? 'past' : 'drop', img: absUrl(p.image) || NO_IMG,
+      url: p.url || '', treat: String(p.treatment || ''), origin: String(p.origin || ''), nat: String(p.nat || ''), shapeName: String(p.shape || ''), available: p.available !== false && p.from !== 'past', kind: String(p.kind || ''), shape, aspect: +p.aspect || 1, vid: p.vid || null });
   });
   return out;
 }
@@ -243,6 +243,23 @@ const CFG = (()=>{ try{ return JSON.parse($('gd-studio-config').textContent) || 
 const STONES = shopStones('gd-studio-data');
 STONES.forEach(s => { s.id = String(s.n); s.src = s.img; s.label = typeof s.n === 'number' ? `#${s.n} ${s.name}` : s.name; });
 const byId = id => STONES.find(s => s.id === String(id));
+function snapOf(items){
+  const o = {};
+  (items || state.items).forEach(i=>{ const s = byId(i.sid); if (s && !s.own && !s.gone) o[s.id] = [s.name, s.L, s.W, s.shapeName || '', s.img, s.count || 1, s.ct || '', s.kind || ''];
+    else if (s && s.gone && state.snap && state.snap[s.id]) o[s.id] = state.snap[s.id]; });
+  return o;
+}
+function revive(snap){
+  if (!snap) return;
+  Object.entries(snap).forEach(([id, v])=>{
+    if (byId(id) || !Array.isArray(v)) return;
+    const [name, L, W, shapeName, img, count, ct, kind] = v, n = /^\d+$/.test(id) ? +id : id;
+    STONES.push({ n, id:String(id), name:String(name||'Stone'), label: typeof n === 'number' ? `#${n} ${name}` : String(name||'Stone'), L:+L||8, W:+W||6, shapeName:String(shapeName||''), shape:shapeKey(shapeName),
+      img:absUrl(img)||NO_IMG, src:absUrl(img)||NO_IMG, count:+count||1, pair:(+count||1)>1, ct:String(ct||''), kind:String(kind||''), cents:0, price:0, priceText:'', est:false,
+      from:'past', available:false, gone:true, aspect:1, url:'', treat:'', origin:'', nat:'', vid:null });
+  });
+  try{ drawList(); }catch(e){}
+}
 const fmtPrice = v => money(Math.round(v*100));
 
 /* ---------- state ---------- */
@@ -1048,9 +1065,9 @@ document.addEventListener('keydown', e=>{ if (e.key==='Escape' && root.classList
 let filter = 'all';
 function listHTML(){
   const q = $('q').value.trim().toLowerCase();
-  const inTab = s => filter==='all' || (filter==='mine' ? s.own : !s.own && s.from===filter);
-  const empty = filter==='mine' ? '<p class="note">No stones of yours yet. Tap “Add your own stone”.</p>' : STONES.some(s=>!s.own) ? '<p class="note">No stones match.</p>' : '<p class="note">No stones from the shop yet.</p>';
-  return STONES.filter(s => inTab(s) && (!q || `${s.label} ${s.kind||''}`.toLowerCase().includes(q)))
+  const inTab = s => filter==='all' || (filter==='mine' ? s.own : filter==='sold' ? !s.own && !s.available : !s.own && s.from===filter && s.available);
+  const empty = filter==='sold' ? '<p class="note">No sold stones yet.</p>' : filter==='mine' ? '<p class="note">No stones of yours yet. Tap “Add your own stone”.</p>' : STONES.some(s=>!s.own) ? '<p class="note">No stones match.</p>' : '<p class="note">No stones from the shop yet.</p>';
+  return STONES.filter(s => inTab(s) && (!q || `${s.label} ${s.kind||''}`.toLowerCase().includes(q))).sort((a,b)=> (!a.own && !a.available) - (!b.own && !b.available))
     .map(s=>`<div class="cell">${s.own?`<button type="button" class="del" data-del="${esc(s.id)}" aria-label="Remove ${esc(s.label)} from my stones">×</button>`:''}<button type="button" class="item" data-id="${esc(s.id)}">${thumbOf(s)}<strong>${esc(s.label)}</strong><span>${s.est?'about ':''}${s.L} × ${s.W} mm</span>${s.pair?'<em>Pair</em>':''}${!s.own && s.from==='tray'?'<em>The Tray</em>':''}${!s.own && !s.available?'<em>Sold</em>':''}${s.own?`<em>Yours, ${esc(s.how)}</em>`:''}</button></div>`).join('') || empty;
 }
 const drawList = ()=>{ $('list').innerHTML = listHTML(); };
@@ -1239,7 +1256,7 @@ function fillSaved(){ const L = getSaved(); $('loadLay').disabled = !L.length; $
 $('saveLay').onclick = ()=>{
   if (!state.items.length){ $('sumDetail').textContent='Add a stone first'; return; }
   const list = getSaved(), name = `${{tray:'Stones only',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
-  list.unshift({name, state:JSON.parse(JSON.stringify(state))});
+  state.snap = snapOf(); list.unshift({name, state:JSON.parse(JSON.stringify(state))});
   try{ localStorage.setItem(LS, JSON.stringify(list.slice(0,20))); $('sumDetail').textContent='Layout saved in this browser'; }catch(e){ $('sumDetail').textContent='Couldn’t save in this browser'; }
   fillSaved();
 };
@@ -1278,9 +1295,10 @@ $('saveImg').onclick = async ()=>{
 /* ---------- keep work through reloads (this browser only) ---------- */
 const CUR = 'gem-dunbar-studio-current';
 let saveT = null;
-function save(){ clearTimeout(saveT); saveT = setTimeout(()=>{ try{ localStorage.setItem(CUR, JSON.stringify({state, uid})); }catch(e){} }, 250); }
+function save(){ clearTimeout(saveT); saveT = setTimeout(()=>{ state.snap = snapOf(); try{ localStorage.setItem(CUR, JSON.stringify({state, uid})); }catch(e){} }, 250); }
 function load(s){
   state = {...state, ...s, st:{n:'auto', wt:'std', tip:'round', rim:'std', half:false, ...(s.st||{})}};
+  revive(s.snap); state.snap = s.snap || {};
   state.items = (state.items||[]).filter(i=>byId(i.sid));
   if (!SETS[state.set]) state.set = 'tray';
   uid = Math.max(uid, ...state.items.map(i=>i.k+1), 1);
@@ -1305,7 +1323,7 @@ function start(d){
 // a design link (#d=...) or a jeweler sheet link (#js=...); also when the page is already open and only the link's end changes
 function openFromHash(){
   const dm = /^#(d|js)=([zj][\w-]+)$/.exec(location.hash); if (!dm) return;
-  unpack(dm[2]).then(d=>{ d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1}));
+  unpack(dm[2]).then(d=>{ revive(d.snap); d.items = (d.items||[]).filter(i=>byId(i.sid)).map((i,n)=>({...i, k:n+1}));
     if (dm[1] === 'js'){ jsPhotos = []; sheetCache = null; }
     load({...state, ...d}); if (dm[1] === 'js') openJewelerView(); }).catch(()=>{ $('sumDetail').textContent = 'That design link didn’t open'; });
 }
@@ -1326,7 +1344,7 @@ async function unpack(t){
 }
 const KEEP = ['set','metal','hold','st','ringSize','finger','band','rings','ringSel','chain','chainW','neckLen','wrist','brace','bChain','bW','skin','zoom','cx','cy','sheet'];
 function designOf(){
-  const d = {}; KEEP.forEach(k=>d[k]=state[k]);
+  const d = {}; KEEP.forEach(k=>d[k]=state[k]); d.snap = snapOf();
   d.items = state.items.filter(i=>{ const s = byId(i.sid); return s && !s.own; }).map(({sid,x,y,r,st,pr,hang,ring})=>({sid,x,y,r,...(st?{st}:{}),...(pr?{pr}:{}),...(hang?{hang}:{}),...(ring?{ring}:{})}));
   return d;
 }
@@ -2439,4 +2457,13 @@ $('svForm').onsubmit = async e=>{
     + `<br><a class="btn svMail" href="${mail}">Send the link to my inbox</a>`;
 };
 $('tryBtn').addEventListener('click', ()=>track('studio_try_on', {piece: state.set, stones: state.items.length}), true);
+
+/* phones: the stone list can be folded away so the settings sit right under the board */
+(function(){
+  const lib = document.querySelector('.gd-studio .lib'), body = $('libBody'), tog = $('libTog'); if (!lib || !body || !tog) return;
+  const set = open=>{ body.hidden = !open; lib.classList.toggle('closed', !open); tog.setAttribute('aria-expanded', open); tog.textContent = open ? 'Hide list' : 'Show list'; };
+  let open = true; try{ open = localStorage.getItem('gem-dunbar-list') !== 'closed'; }catch(e){}
+  if (matchMedia('(max-width:860px)').matches) set(open);
+  tog.addEventListener('click', ()=>{ const o = body.hidden; set(o); try{ localStorage.setItem('gem-dunbar-list', o ? 'open' : 'closed'); }catch(e){} track('studio_list_' + (o ? 'open' : 'closed')); });
+})();
 })();

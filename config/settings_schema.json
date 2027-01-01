@@ -15,6 +15,7 @@
       { "type": "text", "id": "drop_lot", "label": "Lot line", "default": "LOT 01 — JANUARY 2027" },
       { "type": "collection", "id": "drop_collection", "label": "This month's drop collection" },
       { "type": "collection", "id": "tray_collection", "label": "The Tray collection" },
+      { "type": "collection", "id": "past_collection", "label": "Sold stones collection (optional)", "info": "Stones here show in the Studio's Sold tab, so designs that use them keep working." },
       { "type": "number", "id": "leftover_days", "label": "Days the drop stays open before leftovers move to The Tray", "default": 2 }
     ]
   },
