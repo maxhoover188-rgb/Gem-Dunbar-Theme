@@ -256,16 +256,44 @@
 .gd-studio .finZip{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .gd-studio .finZip input{min-height:44px;width:150px;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:0 14px;font-size:16px}
 .gd-studio .finMsg{margin:0;min-height:1em;font-size:14px;text-align:center}
+/* easier to read and tap */
+.gd-studio .seg label{min-height:44px;font-size:15px}
+.gd-studio .seg.sm label{min-height:40px;font-size:14px}
+.gd-studio .pill{min-height:40px;font-size:14px}
+.gd-studio .tool{min-height:44px;font-size:15px}
+.gd-studio .chk,.gd-studio .row2 label.z{font-size:15px}
+.gd-studio .steps4{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:1040px}
+.gd-studio .steps4 a{display:flex;gap:10px;align-items:flex-start;height:100%;padding:12px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid rgba(43,31,27,.18);color:#2B1F1B;text-decoration:none;touch-action:manipulation}
+.gd-studio .steps4 a:active{background:rgba(255,255,255,.85)}
+.gd-studio .steps4 b,.gd-studio .stepLbl b{flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#2B1F1B;color:#F6EFE4;font-size:15px;font-weight:700}
+.gd-studio .steps4 span{display:grid;gap:2px;font-size:14px;line-height:1.3;color:#4A1D14}
+.gd-studio .steps4 strong{font-size:16px;color:#2B1F1B}
+@media (max-width:860px){.gd-studio .steps4{grid-template-columns:1fr 1fr}.gd-studio .steps4 span{font-size:13px}}
+.gd-studio .stepLbl{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:17px;font-weight:700;color:var(--ink);scroll-margin-top:16px}
+.gd-studio .ctrls .stepLbl{margin-top:18px}
+.gd-studio .boardSet{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:0 14px}
+.gd-studio .boardSet summary{min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:15px}
+.gd-studio .boardSet summary span{font-weight:400;color:var(--sub);font-size:14px}
+.gd-studio .boardSet .row2{margin:0 0 12px}
+.gd-studio.fullMode .stepLbl{display:none}
+.gd-studio .lib h2{display:none}
 </style>
 <div class="top">
-  <h2 id="gdStudioTitle">Arrange your stones</h2>
-  <p>Lay stones out together on a tray, ring, necklace or earrings, all at true size. Drag them, turn them, and see the total.</p>
+  <h2 id="gdStudioTitle">Design your piece</h2>
+  <p>Four easy steps. Every stone is shown at its true size.</p>
+  <ol class="steps4" aria-label="How it works">
+    <li><a href="#gdStep1"><b>1</b><span><strong>Choose a piece</strong>Ring, necklace, bracelet or earrings</span></a></li>
+    <li><a href="#gdStep2"><b>2</b><span><strong>Add stones</strong>Tap a stone in the list to add it</span></a></li>
+    <li><a href="#gdStep3"><b>3</b><span><strong>Pick metal and setting</strong>Gold or silver, and how stones are held</span></a></li>
+    <li><a href="#gdStep4"><b>4</b><span><strong>Save or send</strong>Email it to yourself or a jeweler</span></a></li>
+  </ol>
 </div>
 <div class="gd-main">
 <section class="boardArea" aria-label="Your layout">
+  <p class="stepLbl" id="gdStep1"><b>1</b> Choose a piece</p>
   <div class="bar">
     <div class="seg setSeg" role="radiogroup" aria-label="Setting">
-      <input type="radio" name="set" id="s-tray" value="tray" checked><label for="s-tray">Tray</label>
+      <input type="radio" name="set" id="s-tray" value="tray" checked><label for="s-tray">Stones only</label>
       <input type="radio" name="set" id="s-ring" value="ring"><label for="s-ring">Ring</label>
       <input type="radio" name="set" id="s-neck" value="neck"><label for="s-neck">Necklace</label>
       <input type="radio" name="set" id="s-wrist" value="wrist"><label for="s-wrist">Bracelet</label>
@@ -320,10 +348,10 @@
     <svg id="glow" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="glint" x1="-1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".5"/><stop offset=".56" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="sheen" cx=".35" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><g id="glowSt"></g></svg>
     <div class="hint" id="hint">Tap or drag a stone from the list to place it</div>
     <div class="tools" id="tools">
-      <button class="tool" id="tRotL" type="button" aria-label="Turn left" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
-      <button class="tool" id="tRotR" type="button" aria-label="Turn right" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
-      <button class="tool" id="tDup" type="button" disabled>Copy</button>
-      <button class="tool" id="tFront" type="button" disabled>To front</button>
+      <button class="tool" id="tRotL" type="button" aria-label="Turn left" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Turn</button>
+      <button class="tool" id="tRotR" type="button" aria-label="Turn right" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Turn</button>
+      <button class="tool" id="tDup" type="button" disabled>Duplicate</button>
+      <button class="tool" id="tFront" type="button" disabled>Bring to top</button>
       <button class="tool" id="tDel" type="button" disabled>Remove</button>
       <button class="tool" id="tUndo" type="button" disabled>Undo</button>
     </div>
@@ -335,6 +363,7 @@
   <div class="pairs" id="pairs" hidden role="group" aria-label="Stones that pair well with the one selected"></div>
 </section>
 <section class="ctrls" aria-label="Metal, setting and totals">
+  <p class="stepLbl" id="gdStep3"><b>3</b> Pick the metal, and how each stone is held</p>
   <div class="row2" id="metalRow">
     <div class="seg" role="radiogroup" aria-label="Metal">
       <input type="radio" name="metal" id="mt-y" value="yellow" checked><label for="mt-y">Yellow gold</label>
@@ -343,9 +372,9 @@
       <input type="radio" name="metal" id="mt-s" value="silver"><label for="mt-s">Silver</label>
     </div>
     <div class="seg" role="radiogroup" aria-label="How each stone is held">
-      <input type="radio" name="hold" id="h-loose" value="loose"><label for="h-loose">Loose</label>
-      <input type="radio" name="hold" id="h-prong" value="prong" checked><label for="h-prong">Prongs</label>
-      <input type="radio" name="hold" id="h-bezel" value="bezel"><label for="h-bezel">Bezel</label>
+      <input type="radio" name="hold" id="h-loose" value="loose"><label for="h-loose">No setting</label>
+      <input type="radio" name="hold" id="h-prong" value="prong" checked><label for="h-prong">Prongs (claws)</label>
+      <input type="radio" name="hold" id="h-bezel" value="bezel"><label for="h-bezel">Bezel (metal rim)</label>
     </div>
   </div>
   <div class="det" id="detRow">
@@ -360,12 +389,16 @@
     <input type="range" id="skinR" min="0" max="900" step="1" value="700" aria-labelledby="skinLbl" class="skinR">
     <span id="skinSw" class="skinSw" aria-hidden="true"></span>
   </div>
-  <div class="row2">
-    <label class="z" for="zoom">Zoom <input type="range" id="zoom" min="6" max="600" step="1" value="80"></label>
-    <label class="chk" for="snap"><input type="checkbox" id="snap" checked> Snap to grid</label>
-    <label class="chk" for="showGrid"><input type="checkbox" id="showGrid" checked> Show grid</label>
-  </div>
+  <details class="boardSet">
+    <summary>Board settings <span>zoom and grid</span></summary>
+    <div class="row2">
+      <label class="z" for="zoom">Zoom <input type="range" id="zoom" min="6" max="600" step="1" value="80"></label>
+      <label class="chk" for="snap"><input type="checkbox" id="snap" checked> Line stones up neatly</label>
+      <label class="chk" for="showGrid"><input type="checkbox" id="showGrid" checked> Show grid lines</label>
+    </div>
+  </details>
   <div class="sum" aria-live="polite"><div><b id="sumCount">No stones yet</b><br><span id="sumDetail">Pick stones from the list</span></div><b id="sumPrice"></b></div>
+  <p class="stepLbl" id="gdStep4"><b>4</b> Save it, or send it to a jeweler</p>
   <div class="row2 actRow">
     <button class="btn solid" id="saveDesign" type="button">Save design</button>
     <button class="btn" id="tryBtn" type="button">Try it on</button>
@@ -374,13 +407,14 @@
       <button class="btn" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">Options</button>
       <div class="moreMenu" id="moreMenu" hidden>
         <label class="moreSel">Open a saved design<select id="loadLay"><option value="">Choose a saved design</option></select></label>
-        <button type="button" id="clear" class="mItem"><span>Clear the board<small>Start over with an empty board</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+        <button type="button" id="clear" class="mItem"><span>Clear the board<small>Start over with an empty board</small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Style</button>
         <p class="moreNote" id="moreNote" role="status" hidden></p>
       </div>
     </div>
   </div>
 </section>
 <aside class="lib" aria-label="Stones">
+  <p class="stepLbl" id="gdStep2"><b>2</b> Add stones: tap one to place it</p>
   <h2>Stones</h2>
   <input type="search" id="q" placeholder="Search: sapphire, pink, green…" aria-label="Search stones">
   <div class="filters" role="group" aria-label="Show">

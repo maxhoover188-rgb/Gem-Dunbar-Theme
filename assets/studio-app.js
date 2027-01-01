@@ -1238,7 +1238,7 @@ const getSaved = ()=>{ try{ return JSON.parse(localStorage.getItem(LS)) || []; }
 function fillSaved(){ const L = getSaved(); $('loadLay').disabled = !L.length; $('loadLay').innerHTML = (L.length ? '<option value="">Choose a saved design</option>' : '<option value="">No saved designs yet</option>') + L.map((l,i)=>`<option value="${i}">${esc(l.name)}</option>`).join(''); }
 $('saveLay').onclick = ()=>{
   if (!state.items.length){ $('sumDetail').textContent='Add a stone first'; return; }
-  const list = getSaved(), name = `${{tray:'Tray',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
+  const list = getSaved(), name = `${{tray:'Stones only',ring:'Ring',neck:'Necklace',wrist:'Bracelet',ear:'Earrings'}[state.set] || 'Layout'}, ${state.items.length} stone${state.items.length===1?'':'s'}, ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
   list.unshift({name, state:JSON.parse(JSON.stringify(state))});
   try{ localStorage.setItem(LS, JSON.stringify(list.slice(0,20))); $('sumDetail').textContent='Layout saved in this browser'; }catch(e){ $('sumDetail').textContent='Couldn’t save in this browser'; }
   fillSaved();
