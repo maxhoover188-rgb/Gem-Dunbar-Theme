@@ -277,6 +277,11 @@
 .gd-studio .boardSet .row2{margin:0 0 12px}
 .gd-studio.fullMode .stepLbl{display:none}
 .gd-studio .lib h2{display:none}
+@media (max-width:600px){
+  .gd-studio #metalRow .seg{display:grid;grid-auto-flow:row;grid-template-columns:1fr 1fr;border-radius:20px;width:100%}
+  .gd-studio #metalRow .seg label{white-space:normal;text-align:center;line-height:1.2}
+  .gd-studio #metalRow .seg[aria-label="How each stone is held"]{grid-template-columns:repeat(3,1fr)}
+}
 </style>
 <div class="top">
   <h2 id="gdStudioTitle">Design your piece</h2>
