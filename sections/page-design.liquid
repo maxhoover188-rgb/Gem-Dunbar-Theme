@@ -38,6 +38,7 @@
   </div>
 </section>
 
+{%- if is_try -%}
 <section class="section">
   <div class="wrap">
     <div class="split">
@@ -58,6 +59,7 @@
     <p class="note" style="margin-top:36px">{% if is_try %}Best on your phone, in Safari or Chrome. Hold your hand about a forearm's length from the camera.{% else %}Works on your phone, tablet or computer. Go full screen for the big picture.{% endif %}</p>
   </div>
 </section>
+{%- endif -%}
 
 <script>
 (function(){
