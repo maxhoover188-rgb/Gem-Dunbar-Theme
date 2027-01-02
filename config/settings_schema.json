@@ -10,7 +10,7 @@
   {
     "name": "The drop",
     "settings": [
-      { "type": "text", "id": "drop_opens", "label": "Drop opens", "default": "2027-01-24T10:00:00-08:00", "info": "Date and time in this format: 2027-01-24T10:00:00-08:00 (-08:00 is Pacific time). Before this, drop stones can be viewed but not bought." },
+      { "type": "text", "id": "drop_opens", "label": "Drop opens", "default": "2027-01-24T11:00:00-08:00", "info": "Date and time in this format: 2027-01-24T11:00:00-08:00 (-08:00 is Pacific time). Before this, drop stones can be viewed but not bought." },
       { "type": "text", "id": "drop_name", "label": "Drop name", "default": "The January drop" },
       { "type": "text", "id": "drop_lot", "label": "Lot line", "default": "LOT 01 — JANUARY 2027" },
       { "type": "collection", "id": "drop_collection", "label": "This month's drop collection" },
